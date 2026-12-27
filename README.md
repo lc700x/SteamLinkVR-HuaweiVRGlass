@@ -18,8 +18,8 @@ The original app is repackaged with a replacement `libopenxr_loader.so`, which t
 Valve's and Huawei's files are not in this repository. The build needs your own copies:
 
 - `../android-steamlinkvr-release.apk`: the original Steam Link VR 2.0.24
-- an ALVR APK built for Huawei VR, for Huawei's Java classes (third argument of `build.sh`)
-- `libopenxr_loader_hvr.so`, from the ALVR source tree set as `ALVR` in `build.sh`
+- `alvr_client_openxr.apk` from the [lc700x/ALVR-OpenXR releases](https://github.com/lc700x/ALVR-OpenXR/releases), for Huawei's Java classes (third argument of `build.sh`)
+- `libopenxr_loader_hvr.so`, Huawei's OpenXR loader: take `lib/arm64-v8a/libopenxr_loader_hvr.so` out of that APK and put it in `deps/android_openxr/arm64-v8a/` under the folder set as `ALVR` in `build.sh`
 - OpenXR headers, cgltf and the controller models, from the Monado tree set as `MONADO` in `build.sh`
 - the CF20 and phone models in `steamvr-driver/huaweivr_models`, which the SteamVR setup archive of a release contains
 - `icon/vr_icon.png`, `icon/vr_icon_background.png` and `icon/vr_icon_foreground.png`: 576x324 images for VR home
