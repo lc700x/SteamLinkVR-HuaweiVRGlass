@@ -5,3 +5,6 @@
 !shim.cpp
 !AutoConnect.java
 !build.sh
+!docs/
+!docs/images/
+!docs/images/*.png

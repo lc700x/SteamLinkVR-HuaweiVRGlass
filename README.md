@@ -39,6 +39,108 @@ The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. D
 3. Run `adb install -r steamlinkvr-hvr.apk`.
 4. Start Steam Link from Huawei's VR home, with the phone unlocked.
 
+## Connect a new Steam computer
+
+[中文指南](#连接新的-steam-电脑)
+
+Pair each computer once. After that, Steam Link connects from the glasses by itself.
+
+### Before you start
+
+- On the computer, start Steam, sign in and install SteamVR.
+- Put the phone and the computer on the same network. 5 GHz Wi-Fi is best.
+- **The first time, you need to touch the page, and no controller pointer appears on it in the glasses.** Use one of these:
+  - **Without the glasses:** unplug them, then open Steam Link from the phone's home screen.
+  - **With the glasses:** use Huawei's **VR 手机投屏** (VR Screen Mirroring) app to operate the phone from inside VR.
+
+The screenshots are from a phone set to Chinese. The computer name and code in them are examples.
+
+### Pair the computer
+
+1. Open Steam Link. If the welcome page appears, tap **Get Started** (入门指南).
+
+   <img src="docs/images/1-welcome.png" width="480" alt="Welcome page with the Get Started button">
+
+2. If the computer selection page appears, tap **Other Computer** (其他计算机), then **Start Pairing** (开始配对).
+
+   <img src="docs/images/2-other-computer.png" width="480" alt="Computer selection page with Other Computer selected and the Start Pairing button">
+
+3. Steam Link shows a four-digit code. On the computer, open **Steam > Settings > Remote Play**, click **Pair Steam Link** and enter that code.
+
+   <img src="docs/images/3-pairing-code.png" width="480" alt="Pairing page showing a four-digit code">
+
+4. Select the new computer and the headset icon, then tap **Connect** (连接).
+
+   <img src="docs/images/4-connect.png" width="480" alt="Computer selection page with the new computer, the headset icon and the Connect button">
+
+### Play
+
+1. Connect the glasses, unlock the phone and start Steam Link from Huawei's VR home.
+2. Wait. After about 4 seconds, Steam Link presses **Connect** by itself for the selected computer.
+
+   <img src="docs/images/5-connecting.png" width="480" alt="Connecting page">
+
+To use a different computer, select it on the phone the same way as the first time.
+
+### If the connection fails
+
+<img src="docs/images/6-failed.png" width="480" alt="Connection Failed page saying SteamVR could not be started">
+
+- This message says SteamVR could not be started. Start SteamVR on the computer, then try again.
+- If the computer is not listed, check that Steam is running and that both devices are on the same network.
+- Keep the phone unlocked. The connection page pauses behind the lock screen.
+
+## 连接新的 Steam 电脑
+
+[English guide](#connect-a-new-steam-computer)
+
+每台电脑只需配对一次，之后在眼镜里打开 Steam Link 就会自动连接。
+
+### 准备工作
+
+- 在电脑上启动 Steam 并登录，安装好 SteamVR。
+- 手机和电脑连接到同一个网络，建议使用 5 GHz Wi-Fi。
+- **第一次连接需要在页面上点按，而眼镜里的这个页面不显示手柄光标。** 请任选一种方式：
+  - **不连接眼镜：** 拔下眼镜，从手机桌面打开 Steam Link。
+  - **连接眼镜：** 使用华为的 **VR 手机投屏** 应用，在 VR 里操作手机。
+
+截图中的电脑名称和配对码均为示例。
+
+### 配对电脑
+
+1. 打开 Steam Link。如果出现欢迎页面，点按**入门指南**。
+
+   <img src="docs/images/1-welcome.png" width="480" alt="欢迎页面和“入门指南”按钮">
+
+2. 如果出现“计算机选择”页面，点按**其他计算机**，再点按**开始配对**。
+
+   <img src="docs/images/2-other-computer.png" width="480" alt="选中“其他计算机”，下方是“开始配对”按钮">
+
+3. Steam Link 会显示四位配对码。在电脑上打开 **Steam > 设置 > 远程畅玩**，点击**配对 Steam 流式设备**，输入该配对码。
+
+   <img src="docs/images/3-pairing-code.png" width="480" alt="显示四位配对码的页面">
+
+4. 选中新电脑和头显图标，点按**连接**。
+
+   <img src="docs/images/4-connect.png" width="480" alt="选中新电脑和头显图标，下方是“连接”按钮">
+
+### 开始使用
+
+1. 连接眼镜，解锁手机，从华为 VR 主页启动 Steam Link。
+2. 稍等约 4 秒，Steam Link 会自动为选中的电脑点按**连接**。
+
+   <img src="docs/images/5-connecting.png" width="480" alt="正在连接页面">
+
+要换一台电脑，请按第一次的方式在手机上选择。
+
+### 连接失败时
+
+<img src="docs/images/6-failed.png" width="480" alt="“连接失败”页面，提示无法启动 SteamVR">
+
+- 图中的提示表示 SteamVR 无法启动。请在电脑上手动启动 SteamVR，然后重试。
+- 如果找不到电脑，请确认 Steam 正在运行，并且两台设备在同一个网络。
+- 请保持手机解锁。锁屏时连接页面会暂停。
+
 ## Known limits
 
 - A hot phone causes lag.
@@ -59,7 +161,7 @@ Steam, Steam Link, SteamVR and Valve are trademarks of Valve Corporation. Huawei
 
 ### Third-party software
 
-- The source here does not include Valve's or Huawei's files. You must obtain your own copies lawfully.
+- The source here does not include Valve's or Huawei's files. The screenshots in `docs/images` show Valve's Steam Link interface, which belongs to Valve, and are used only to explain the steps. You must obtain your own copies lawfully.
 - An APK built with `build.sh` contains Valve's and Huawei's software. Their rights and licence terms still apply to it. Do not share or sell such an APK without their permission.
 - OpenXR headers, cgltf, ALVR and Monado are covered by their own licences. Keep their notices if you distribute anything that contains them.
 
