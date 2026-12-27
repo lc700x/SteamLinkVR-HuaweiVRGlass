@@ -20,7 +20,7 @@ Valve's and Huawei's files are not in this repository. The build needs your own 
 - OpenXR headers, cgltf and the controller models, from the Monado tree set as `MONADO` in `build.sh`
 - `icon/vr_icon.png`, `icon/vr_icon_background.png` and `icon/vr_icon_foreground.png`: 576x324 images for VR home
 
-SteamVR shows Huawei's controller models only if a resource driver named `huaweivr_models` is registered on the PC. It is not included either.
+SteamVR shows Huawei's controller models only if Huawei's [6DoF driver](https://store.steampowered.com/app/1810290) is installed on the PC. It is not included either.
 
 ## Build
 
@@ -48,6 +48,7 @@ Pair each computer once. After that, Steam Link connects from the glasses by its
 ### Before you start
 
 - On the computer, start Steam, sign in and install SteamVR.
+- Optional: install [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290) from the Steam store, then restart SteamVR. It gives SteamVR the 3D models of Huawei's controllers. Tracking does not need it, because the phone does the tracking.
 - Put the phone and the computer on the same network. 5 GHz Wi-Fi is best.
 - **The first time, you need to touch the page, and no controller pointer appears on it in the glasses.** Use one of these:
   - **Without the glasses:** unplug them, then open Steam Link from the phone's home screen.
@@ -99,6 +100,7 @@ To use a different computer, select it on the phone the same way as the first ti
 ### 准备工作
 
 - 在电脑上启动 Steam 并登录，安装好 SteamVR。
+- 可选：在 Steam 商店安装 [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290)，然后重启 SteamVR，这样 SteamVR 里才能显示华为手柄的 3D 模型。定位由手机完成，不依赖这个驱动。
 - 手机和电脑连接到同一个网络，建议使用 5 GHz Wi-Fi。
 - **第一次连接需要在页面上点按，而眼镜里的这个页面不显示手柄光标。** 请任选一种方式：
   - **不连接眼镜：** 拔下眼镜，从手机桌面打开 Steam Link。

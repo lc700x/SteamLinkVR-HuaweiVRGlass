@@ -41,10 +41,10 @@ if [ ! -f "$W/base.apk" ]; then
 fi
 
 # Present the controllers to SteamVR the way Huawei's own PC driver does: Touch input, Huawei models
-# (served by steamvr-driver/huaweivr_models). Those models sit exactly at Huawei's grip pose.
+# (served by Huawei's own SteamVR driver, Steam app 1810290). Those models sit exactly at Huawei's grip pose.
 mkdir -p "$W/add/assets/config"
 unzip -p "$SRC" assets/config/controller_config.json | tr -d '\r' | sed \
-    -e 's#"oculus_quest2_controller_\(left\|right\)"#"{huaweivr_models}/rendermodels/huawei_controller_\1"#' \
+    -e 's#"oculus_quest2_controller_\(left\|right\)"#"{huaweiVR}/rendermodels/huawei_controller_\1"#' \
     -e 's#Oculus Quest2 (#HUAWEI VR Glass (#' \
     -e '/"poseAction"/,/touch_controller_pro/{s#-0.007#0.0#;s#-0.03416#0.0#;s#-0.09607#0.0#;s#-20.6#0.0#}' \
     >"$W/add/assets/config/controller_config.json"
