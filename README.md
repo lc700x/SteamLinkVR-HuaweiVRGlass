@@ -3,7 +3,7 @@
 English | [简体中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/lc700x/SteamLinkVR-HuaweiVRGlass?label=release)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/lc700x/SteamLinkVR-HuaweiVRGlass/total?label=downloads)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases)
+[![Downloads](https://badgen.net/github/assets-dl/lc700x/SteamLinkVR-HuaweiVRGlass?label=downloads)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84)
 
