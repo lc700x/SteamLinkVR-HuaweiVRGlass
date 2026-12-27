@@ -173,7 +173,9 @@ Steam, Steam Link, SteamVR and Valve are trademarks of Valve Corporation. Huawei
 
 ### Licence for this code
 
-No open-source licence has been chosen yet. Until a `LICENSE` file is added, all rights to the original code in this repository are reserved.
+The original code and README text in this repository are under the [MIT licence](LICENSE), copyright (c) 2026 lc700x. It covers only `shim.cpp`, `AutoConnect.java`, `build.sh`, `.gitignore` and the text of this README.
+
+It does not cover the screenshots in `docs/images`, or any software of Valve, Huawei or other third parties. A built or released APK contains such software, so the MIT licence does not give you permission to share that APK.
 
 ### No warranty
 
