@@ -912,6 +912,7 @@ struct {
 } g_pad;
 jclass g_tapClass;  // TouchTap.java
 jfieldID g_tapFingers, g_tapSwiped;
+jmethodID g_tapBattery;
 static void updatePad(XrSession s) {  // with g_inputLock held
     XrActionStateGetInfo g{XR_TYPE_ACTION_STATE_GET_INFO};
     REAL(xrStringToPath)(g_instance, "/user/hand/right", &g.subactionPath);
@@ -977,13 +978,25 @@ static void updatePad(XrSession s) {  // with g_inputLock held
     }
 }
 
-// The CF20's battery in percent, -1 if unknown. Steam Link does not send it, so the CF20's model in SteamVR shows it by
-// touches that the CF20 cannot sense: B for known, thumb rest for above a third and A for above two thirds.
+// The controller's battery in percent, the phone's own in phone control, -1 if unknown. Steam Link does not send it, so
+// the model in SteamVR shows it by touches that neither can sense: B for known, thumb rest for above a third and A for
+// above two thirds.
 static int batteryLevel() {
     static int level = -1;
     static int64_t next;
-    if (nowNs() < next) return level;
+    static bool phone;
+    if (nowNs() < next && phone == g_phone) return level;
     next = nowNs() + 10000000000;
+    if (phone != g_phone) level = -1;
+    phone = g_phone;
+    if (phone) {
+        JNIEnv *env = nullptr;
+        attachThread();
+        if (g_tapClass && g_vm->GetEnv((void **)&env, JNI_VERSION_1_6) == JNI_OK)
+            level = env->CallStaticIntMethod(g_tapClass, g_tapBattery);
+        LOG("phone battery %d", level);
+        return level;
+    }
     static void *lib = dlopen("libvrsdk.so", RTLD_NOW | RTLD_NOLOAD);
     static auto manager = (void *(*)())dlsym(lib, "_ZN15ScheduleManager11getInstanceEv");
     static auto read = (int (*)(void *, int))dlsym(lib, "_ZN15ScheduleManager25GetControllerBatteryLevelEi");
@@ -2100,6 +2113,7 @@ static void registerAutoConnect(ANativeActivity *activity) {
         g_tapClass = (jclass)env->NewGlobalRef(tap);
         g_tapFingers = env->GetStaticFieldID(tap, "fingers", "I");
         g_tapSwiped = env->GetStaticFieldID(tap, "swipedLeft", "Z");
+        g_tapBattery = env->GetStaticMethodID(tap, "battery", "()I");
         env->CallStaticVoidMethod(tap, env->GetStaticMethodID(tap, "start", "(Landroid/content/Context;)V"), activity->clazz);
     }
     if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }

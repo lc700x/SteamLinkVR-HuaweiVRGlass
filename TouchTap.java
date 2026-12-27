@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.os.BatteryManager;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
@@ -20,11 +21,19 @@ public final class TouchTap extends Binder implements ServiceConnection {
     public static volatile boolean swipedLeft;  // one finger went left and is still down
     private static final float SWIPE = 150;  // px of the phone's screen, about 1 cm
     private float downX, downY;
+    private static Context app;
+
+    // The phone's battery in percent, -1 before start. Its model in SteamVR shows it.
+    public static int battery() {
+        return app == null ? -1 : app.getSystemService(BatteryManager.class)
+                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+    }
 
     public static void start(Context context) {
+        app = context.getApplicationContext();
         Intent intent = new Intent("com.huawei.vr.action.ACTION_VR_PHONE_CONTROLLER").setPackage("com.huawei.vrlauncherx");
         // Not the activity, which Steam Link may close right away.
-        context.getApplicationContext().bindService(intent, new TouchTap(), Context.BIND_AUTO_CREATE);
+        app.bindService(intent, new TouchTap(), Context.BIND_AUTO_CREATE);
     }
 
     @Override

@@ -79,6 +79,8 @@ For the phone, turn on Huawei's phone control mode (手机操控模式):
 | Slide | Thumbstick |
 | Swipe left and hold | SteamVR menu |
 
+Both models show a battery gauge in SteamVR: the CF20's battery, or the phone's in phone control.
+
 SteamVR keeps the controller model it saw first. After switching between the CF20 and the phone, close Steam Link on the glasses, run `restart-steamvr.cmd` on the PC, then open Steam Link again.
 
 ## Connect a new Steam computer
@@ -220,6 +222,8 @@ CF20 和手机的模型需要这一步；不安装也能定位和使用按键。
 | 双指点按 | 摇杆按下（桌面上为右键） |
 | 滑动 | 摇杆 |
 | 向左滑动并按住 | SteamVR 菜单 |
+
+两种模型在 SteamVR 中都显示电量：CF20 手柄的电量，手机操控时为手机电量。
 
 SteamVR 会保留它最先识别到的手柄模型。在 CF20 和手机之间切换后，请先在眼镜里关闭 Steam Link，在电脑上运行 `restart-steamvr.cmd`，再重新打开 Steam Link。
 
