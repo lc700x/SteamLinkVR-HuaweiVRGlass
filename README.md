@@ -1,5 +1,7 @@
 # Steam Link VR for Huawei VR Glass
 
+English | [简体中文](README.zh-CN.md)
+
 Makes Valve's Steam Link VR (2.0.24) run on the Huawei VR Glass, with the 6DoF kit, or without it using the CF20 controller or the phone. Tested on one phone, the Huawei P40 Pro (ELS-AN00, Android 12 base).
 
 The original app is repackaged with a replacement `libopenxr_loader.so`, which translates between Steam Link's OpenXR calls and Huawei's older OpenXR runtime. This is an unofficial project; see [Legal](#legal).
@@ -43,8 +45,6 @@ The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. D
 
 ## Add the controller models to SteamVR
 
-[中文说明](#在-steamvr-中添加手柄模型)
-
 Needed to see the controllers' models, 6DoF, CF20 and phone. Tracking and buttons work without it.
 
 1. Download the SteamVR setup archive from the release and unpack it on the PC.
@@ -53,8 +53,6 @@ Needed to see the controllers' models, 6DoF, CF20 and phone. Tracking and button
 To remove the models, run `setup-steamvr-models.cmd -Remove`.
 
 ## Without the 6DoF kit: CF20 controller or phone
-
-[中文说明](#不用-6dof-套件cf20-手柄或手机)
 
 The app uses whichever controller Huawei's VR service is using. SteamVR shows it as the right controller.
 
@@ -81,8 +79,6 @@ Both models show a battery gauge in SteamVR: the CF20's battery, or the phone's 
 SteamVR keeps the controller model it saw first. After switching between the CF20 and the phone, close Steam Link on the glasses, run `restart-steamvr.cmd` on the PC, then open Steam Link again.
 
 ## Connect a new Steam computer
-
-[中文指南](#连接新的-steam-电脑)
 
 Pair each computer once. After that, Steam Link connects from the glasses by itself.
 
@@ -131,96 +127,6 @@ To use a different computer, select it on the phone the same way as the first ti
 - If the computer is not listed, check that Steam is running and that both devices are on the same network.
 - Keep the phone unlocked. The connection page pauses behind the lock screen.
 
-## 连接新的 Steam 电脑
-
-[English guide](#connect-a-new-steam-computer)
-
-每台电脑只需配对一次，之后在眼镜里打开 Steam Link 就会自动连接。
-
-### 准备工作
-
-- 在电脑上启动 Steam 并登录，安装好 SteamVR。
-- 手机和电脑连接到同一个网络，建议使用 5 GHz Wi-Fi。
-- **第一次连接需要在页面上点按，而眼镜里的这个页面不显示手柄光标。** 请任选一种方式：
-  - **不连接眼镜：** 拔下眼镜，从手机桌面打开 Steam Link。
-  - **连接眼镜：** 使用华为的 **VR 手机投屏** 应用，在 VR 里操作手机。
-
-截图中的电脑名称和配对码均为示例。
-
-### 配对电脑
-
-1. 打开 Steam Link。如果出现欢迎页面，点按**入门指南**。
-
-   <img src="docs/images/1-welcome.png" width="480" alt="欢迎页面和“入门指南”按钮">
-
-2. 如果出现“计算机选择”页面，点按**其他计算机**，再点按**开始配对**。
-
-   <img src="docs/images/2-other-computer.png" width="480" alt="选中“其他计算机”，下方是“开始配对”按钮">
-
-3. Steam Link 会显示四位配对码。在电脑上打开 **Steam > 设置 > 远程畅玩**，点击**配对 Steam 流式设备**，输入该配对码。
-
-   <img src="docs/images/3-pairing-code.png" width="480" alt="显示四位配对码的页面">
-
-4. 选中新电脑和头显图标，点按**连接**。
-
-   <img src="docs/images/4-connect.png" width="480" alt="选中新电脑和头显图标，下方是“连接”按钮">
-
-### 开始使用
-
-1. 连接眼镜，解锁手机，从华为 VR 主页启动 Steam Link。
-2. 稍等约 4 秒，Steam Link 会自动为选中的电脑点按**连接**。
-
-   <img src="docs/images/5-connecting.png" width="480" alt="正在连接页面">
-
-要换一台电脑，请按第一次的方式在手机上选择。
-
-### 连接失败时
-
-<img src="docs/images/6-failed.png" width="480" alt="“连接失败”页面，提示无法启动 SteamVR">
-
-- 图中的提示表示 SteamVR 无法启动。请在电脑上手动启动 SteamVR，然后重试。
-- 如果找不到电脑，请确认 Steam 正在运行，并且两台设备在同一个网络。
-- 请保持手机解锁。锁屏时连接页面会暂停。
-
-## 在 SteamVR 中添加手柄模型
-
-[English](#add-the-controller-models-to-steamvr)
-
-要显示 6DoF 手柄、CF20 和手机的模型，需要这一步；不安装也能定位和使用按键。
-
-1. 从 Release 下载 SteamVR 安装包，在电脑上解压。
-2. 双击 `setup-steamvr-models.cmd`。它会关闭 SteamVR，把模型复制到 `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass` 并注册，然后重新启动 SteamVR。请先退出 VR 游戏。
-
-如需移除模型，运行 `setup-steamvr-models.cmd -Remove`。
-
-## 不用 6DoF 套件：CF20 手柄或手机
-
-[English](#without-the-6dof-kit-cf20-controller-or-phone)
-
-应用使用华为 VR 服务当前使用的手柄，在 SteamVR 中显示为右手柄。
-
-| CF20 | SteamVR 中 |
-|---|---|
-| 扳机 | 扳机 |
-| 触摸板滑动 | 摇杆 |
-| 按下触摸板中间 | 扳机和摇杆按下 |
-| 按下触摸板边缘 | A 和摇杆按下 |
-| 短按返回键 | B |
-| 长按返回键 | SteamVR 菜单 |
-
-使用手机时，请打开华为的手机操控模式：
-
-| 手机屏幕 | SteamVR 中 |
-|---|---|
-| 单指点按 | 扳机（桌面上为左键） |
-| 双指点按 | 摇杆按下（桌面上为右键） |
-| 滑动 | 摇杆 |
-| 向左滑动并按住 | SteamVR 菜单 |
-
-两种模型在 SteamVR 中都显示电量：CF20 手柄的电量，手机操控时为手机电量。
-
-SteamVR 会保留它最先识别到的手柄模型。在 CF20 和手机之间切换后，请先在眼镜里关闭 Steam Link，在电脑上运行 `restart-steamvr.cmd`，再重新打开 Steam Link。
-
 ## Known limits
 
 - A hot phone causes lag.
@@ -254,7 +160,7 @@ Steam, Steam Link, SteamVR and Valve are trademarks of Valve Corporation. Huawei
 
 ### Licence for this code
 
-The original code and README text in this repository are under the [MIT licence](LICENSE), copyright (c) 2026 lc700x. It covers only `shim.cpp`, `AutoConnect.java`, `TouchTap.java`, `build.sh`, `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`, `restart-steamvr.cmd`, `.gitignore` and the text of this README.
+The original code and README text in this repository are under the [MIT licence](LICENSE), copyright (c) 2026 lc700x. It covers only `shim.cpp`, `AutoConnect.java`, `TouchTap.java`, `build.sh`, `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`, `restart-steamvr.cmd`, `.gitignore` and the text of `README.md` and `README.zh-CN.md`.
 
 It does not cover the screenshots in `docs/images`, or any software of Valve, Huawei or other third parties. A built or released APK contains such software, so the MIT licence does not give you permission to share that APK.
 
