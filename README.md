@@ -2,6 +2,11 @@
 
 English | [简体中文](README.zh-CN.md)
 
+[![Latest release](https://img.shields.io/github/v/release/lc700x/SteamLinkVR-HuaweiVRGlass?label=release)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/lc700x/SteamLinkVR-HuaweiVRGlass/total?label=downloads)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases)
+[![License](https://img.shields.io/github/license/lc700x/SteamLinkVR-HuaweiVRGlass?label=license)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Android-3DDC84)
+
 Makes Valve's Steam Link VR (2.0.24) run on the Huawei VR Glass, with the 6DoF kit, or without it using the CF20 controller or the phone. Tested on one phone, the Huawei P40 Pro (ELS-AN00, Android 12 base).
 
 The original app is repackaged with a replacement `libopenxr_loader.so`, which translates between Steam Link's OpenXR calls and Huawei's older OpenXR runtime. This is an unofficial project; see [Legal](#legal).
@@ -40,14 +45,14 @@ The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. D
 
 1. The phone needs Huawei's VR SDK service and VR home.
 2. Uninstall the official Steam Link VR, because its signature differs.
-3. Run `adb install -r steamlinkvr-hvr.apk`.
+3. Download the APK from the [latest release](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest) and run `adb install -r <downloaded file>.apk`. If you built it yourself, install `steamlinkvr-hvr.apk`.
 4. Start Steam Link from Huawei's VR home, with the phone unlocked.
 
 ## Add the controller models to SteamVR
 
 Needed to see the controllers' models, 6DoF, CF20 and phone. Tracking and buttons work without it.
 
-1. Download the SteamVR setup archive from the release and unpack it on the PC.
+1. Download the SteamVR setup archive from the [latest release](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest) and unpack it on the PC.
 2. Double-click `setup-steamvr-models.cmd`. It closes SteamVR, copies the models to `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass`, registers them and starts SteamVR again. Close any VR game first.
 
 To remove the models, run `setup-steamvr-models.cmd -Remove`.
