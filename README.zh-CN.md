@@ -4,7 +4,7 @@
 
 [![最新版本](https://img.shields.io/github/v/release/lc700x/SteamLinkVR-HuaweiVRGlass?label=%E7%89%88%E6%9C%AC)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/lc700x/SteamLinkVR-HuaweiVRGlass/total?label=%E4%B8%8B%E8%BD%BD)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases)
-[![许可证](https://img.shields.io/github/license/lc700x/SteamLinkVR-HuaweiVRGlass?label=%E8%AE%B8%E5%8F%AF%E8%AF%81)](LICENSE)
+[![许可证](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-blue)](LICENSE)
 ![平台](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Android-3DDC84)
 
 让 Valve 的 Steam Link VR (2.0.24) 在华为 VR Glass 上运行：可搭配 6DoF 套件，也可以不用套件，改用 CF20 手柄或手机。仅在华为 P40 Pro（ELS-AN00，Android 12 底层）这一款手机上测试过。

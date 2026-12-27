@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/lc700x/SteamLinkVR-HuaweiVRGlass?label=release)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/lc700x/SteamLinkVR-HuaweiVRGlass/total?label=downloads)](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases)
-[![License](https://img.shields.io/github/license/lc700x/SteamLinkVR-HuaweiVRGlass?label=license)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84)
 
 Makes Valve's Steam Link VR (2.0.24) run on the Huawei VR Glass, with the 6DoF kit, or without it using the CF20 controller or the phone. Tested on one phone, the Huawei P40 Pro (ELS-AN00, Android 12 base).
