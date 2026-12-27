@@ -191,6 +191,11 @@ std::mutex g_spaceLock;
 std::set<Space *> g_spaces;
 XrSpace g_viewSpace, g_stageSpace;
 
+// Without the 6DoF kit the glasses only sense rotation, and their one controller, the CF20, likewise. Then the
+// stage's origin is the head, so the floor goes a standing person's eye height below it.
+bool g_3dof;
+constexpr float kEyeHeight = 1.6f;
+
 XrSpace realSpace(XrSpace s) {
     std::lock_guard<std::mutex> l(g_spaceLock);
     auto it = g_spaces.find(reinterpret_cast<Space *>(s));
@@ -200,6 +205,7 @@ XrSpace realSpace(XrSpace s) {
 XrSpace makeReference(XrReferenceSpaceType type, XrPosef pose) {
     XrReferenceSpaceCreateInfo ci{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
     ci.referenceSpaceType = type;
+    if (g_3dof && type == XR_REFERENCE_SPACE_TYPE_STAGE) pose.position.y -= kEyeHeight;
     ci.poseInReferenceSpace = pose;
     XrSpace s = XR_NULL_HANDLE;
     CHECK_LOG(REAL(xrCreateReferenceSpace)(g_session, &ci, &s));
@@ -332,14 +338,18 @@ GLuint compileShader(GLenum type, const char *src) {
 }
 
 // Huawei's own controller models, embedded by build.sh's KIT_DIR.
-#define EMBED(sym, file) \
-    __asm__(".section .rodata\n.balign 16\n" #sym ":\n.incbin \"" KIT_DIR "/" file "\"\n" #sym "_end:\n.previous\n"); \
+#define EMBED_FILE(sym, file) \
+    __asm__(".section .rodata\n.balign 16\n" #sym ":\n.incbin \"" file "\"\n" #sym "_end:\n.previous\n"); \
     extern "C" const uint8_t sym[], sym##_end[]
+#define EMBED(sym, file) EMBED_FILE(sym, KIT_DIR "/" file)
 EMBED(kKitLeft, "cv10_kit_left.glb");
 EMBED(kKitRight, "cv10_kit_right.glb");
+EMBED_FILE(kCf20, CF20_GLB);
 
 // The models are authored in Huawei's grip pose, which is its aim pose pitched up 30 degrees.
 const XrPosef kModelInAim{{0.258819f, 0, 0, 0.965926f}, {0, 0, 0}};
+// The CF20's own points straight ahead, and its ray starts at its front edge.
+const XrPosef kCf20InAim{{0, 0, 0, 1}, {0, -0.014f, 0.048f}};
 
 // The app's own pose spaces. It creates them before suggesting bindings, so which action is aim or
 // grip is only known later; several menus each have their own, and only the active one can be located.
@@ -398,6 +408,9 @@ int hookReports(dl_phdr_info *info, size_t, void *) {
 }
 std::set<XrAction> g_aimActions, g_gripActions;
 XrAction g_stickX, g_stickY;
+std::set<XrAction> g_padX, g_padY, g_padClick, g_padA, g_trigger, g_backB, g_menu;
+std::map<XrAction, int> g_batteryAbove;  // see batteryLevel
+  // the CF20's
 
 bool isHand(XrSpace s) {
     for (const PoseSpace &p : g_poseSpaces)
@@ -405,12 +418,84 @@ bool isHand(XrSpace s) {
     return false;
 }
 
+// Places the CF20, which only knows its rotation, with the arm model of Monado CV10 (cv10_arm_model_apply), which
+// takes it from Huawei's: the torso turns towards where the head faces while the controller moves, so looking around
+// does not move the hand, and raising the controller stretches the arm and shifts the elbow.
+XrQuaternionf conjugate(const XrQuaternionf &q) { return {-q.x, -q.y, -q.z, q.w}; }
+float angleBetween(const XrQuaternionf &a, const XrQuaternionf &b) {
+    return 2 * acosf(fminf(fabsf(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w), 1));
+}
+// Normalized blend of two rotations, the short way round.
+XrQuaternionf blendQuat(const XrQuaternionf &a, const XrQuaternionf &b, float t) {
+    const float u = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -t : t, v = 1 - t;
+    XrQuaternionf q{a.x * v + b.x * u, a.y * v + b.y * u, a.z * v + b.z * u, a.w * v + b.w * u};
+    const float n = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    return {q.x / n, q.y / n, q.z / n, q.w / n};
+}
+// The wrist, from the controller's rotation and the head's pose in the stage.
+XrVector3f armModel(const XrQuaternionf &orientation, const XrPosef &head, XrTime t) {  // with g_inputLock held
+    static struct {
+        XrQuaternionf torso, previous;
+        XrTime time;
+    } arm;
+    // The model turns the torso a step per sample, so predictions a moment apart must not count as samples.
+    if (!arm.time || t - arm.time >= 10000000) {
+        const XrVector3f f = rotate(head.orientation, {0, 0, -1});
+        XrQuaternionf facing = arm.time ? arm.torso : XrQuaternionf{0, 0, 0, 1};
+        if (f.x * f.x + f.z * f.z > 0.000001f) {
+            const float half = atan2f(-f.x, -f.z) / 2;
+            facing = {0, sinf(half), 0, cosf(half)};
+        }
+        if (arm.time) {
+            const float speed = angleBetween(orientation, arm.previous) / ((t - arm.time) * 1e-9f);
+            arm.torso = blendQuat(arm.torso, facing, fminf(fmaxf((speed - 0.2f) / 45, 0), 0.1f));
+        } else arm.torso = facing;
+        arm.time = t;
+        arm.previous = orientation;
+    }
+    const XrQuaternionf relative = mul(conjugate(arm.torso), orientation);
+    const XrVector3f point = rotate(relative, {0, 0, -1});
+    const float extension = fminf(fmaxf(asinf(fminf(fmaxf(point.y, -1), 1)) / (float)(M_PI / 3), 0), 1);
+    // The shortest rotation from straight ahead to where it points, about an axis square to both.
+    const float w = 1 - point.z, n = sqrtf(point.x * point.x + point.y * point.y + w * w);
+    const XrQuaternionf swing = n > 0.001f ? XrQuaternionf{point.y / n, -point.x / n, 0, w / n} : XrQuaternionf{0, 1, 0, 0};
+    const float turn = angleBetween(swing, {0, 0, 0, 1}) / (float)M_PI;
+    const XrQuaternionf damped = blendQuat({0, 0, 0, 1}, swing, (1 - powf(turn, 6)) * (0.4f + 0.24f * extension));
+    const XrQuaternionf forearm = mul(arm.torso, mul(conjugate(damped), relative));
+    const XrVector3f elbow = rotate(arm.torso, {0.22f - 0.13f * extension, -0.75f + 0.20f * extension,
+                                                0.26f - 0.10f * extension});
+    const XrVector3f wrist = rotate(forearm, {0, 0, -0.65f}), &h = head.position;
+    return {h.x + elbow.x + wrist.x, h.y + elbow.y + wrist.y, h.z + elbow.z + wrist.z};
+}
+
+bool place3Dof(XrAction action, int hand, XrSpace base, XrTime t, XrSpaceLocation *loc) {
+    XrSpaceLocation head{XR_TYPE_SPACE_LOCATION}, in{XR_TYPE_SPACE_LOCATION};
+    // Huawei gives one stage space's pose in another without any valid flags, and may flag only the head's rotation.
+    if (hand != 1 || !(loc->locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) || !g_viewSpace || !g_stageSpace ||
+        XR_FAILED(REAL(xrLocateSpace)(g_viewSpace, g_stageSpace, t, &head)) ||
+        !(head.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) ||
+        XR_FAILED(REAL(xrLocateSpace)(base, g_stageSpace, t, &in))) {
+        loc->locationFlags = 0;
+        return false;
+    }
+    // Huawei pitches the aim pose 30 degrees down from every controller's body, but the CF20 is pointed like a remote.
+    // The model works in the stage, so that it does not depend on the space asked for.
+    const XrQuaternionf q = mul(in.pose.orientation, mul(loc->pose.orientation, kModelInAim.orientation));
+    const XrPosef grip{q, armModel(q, head.pose, t)};
+    loc->pose = compose(inverse(in.pose), g_gripActions.count(action) ? grip : compose(grip, inverse(kCf20InAim)));
+    loc->locationFlags = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT |
+                         XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
+    return true;
+}
+
 bool locateHand(const std::set<XrAction> &actions, int hand, XrSpace base, XrTime t, XrPosef *pose) {
     std::lock_guard<std::mutex> l(g_inputLock);
     for (const PoseSpace &p : g_poseSpaces) {
         if (p.hand != hand || !actions.count(p.action)) continue;
         XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};
-        if (XR_FAILED(REAL(xrLocateSpace)(p.space, base, t, &loc)) || (loc.locationFlags & 3) != 3) continue;
+        if (XR_FAILED(REAL(xrLocateSpace)(p.space, base, t, &loc))) continue;
+        if (g_3dof && !place3Dof(p.action, hand, base, t, &loc)) continue;
+        if ((loc.locationFlags & 3) != 3) continue;
         const XrVector3f &x = loc.pose.position;
         if (!x.x && !x.y && !x.z) continue;  // sleeping, see xrLocateSpace
         *pose = loc.pose;
@@ -497,7 +582,8 @@ struct Compositor {
 
     void initModels() {
         models[0].load(kKitLeft, kKitLeft_end - kKitLeft);
-        models[1].load(kKitRight, kKitRight_end - kKitRight);
+        if (g_3dof) models[1].load(kCf20, kCf20_end - kCf20);
+        else models[1].load(kKitRight, kKitRight_end - kKitRight);
         GLuint vs = compileShader(GL_VERTEX_SHADER, "#version 300 es\n"
             "layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 t;\n"
             "uniform vec4 q; uniform vec3 o; uniform vec4 f; out vec3 vn; out vec2 uv;\n"  // f: tan l, r, u, d
@@ -617,7 +703,7 @@ struct Compositor {
                 if (log) LOG("hand %d not tracked", k);
                 continue;
             }
-            hand[k] = compose(aim, kModelInAim);
+            hand[k] = compose(aim, g_3dof ? kCf20InAim : kModelInAim);
             if (log && locateHand(g_gripActions, k, base, fi->displayTime, &grip)) {
                 XrPosef d = compose(inverse(aim), grip);
                 LOG("hand %d aim pos %.3f %.3f %.3f rot %.3f %.3f %.3f %.3f | grip in aim %.3f %.3f %.3f rot %.3f %.3f %.3f %.3f",
@@ -697,7 +783,10 @@ bool g_frameBegun;
 
 // ---------------------------------------------------------------- input
 const char *kHuawei = "/interaction_profiles/huawei/6dof_controller";
+const char *kHuawei3Dof = "/interaction_profiles/huawei/controller";  // the CF20
 const char *kTouch = "/interaction_profiles/oculus/touch_controller";
+// Has the same controls. The CF20 goes by it, so that build.sh can give it a SteamVR model of its own.
+const char *kTouchPro = "/interaction_profiles/facebook/touch_controller_pro";
 
 std::string pathString(XrPath p) {
     char buf[XR_MAX_PATH_LENGTH] = "";
@@ -728,7 +817,6 @@ PASS(xrDestroyActionSet, (XrActionSet a), (a))
 PASS(xrCreateAction, (XrActionSet s, const XrActionCreateInfo *c, XrAction *a), (s, c, a))
 PASS(xrDestroyAction, (XrAction a), (a))
 PASS(xrAttachSessionActionSets, (XrSession s, const XrSessionActionSetsAttachInfo *i), (s, i))
-PASS_INPUT(xrGetActionStateBoolean, (XrSession s, const XrActionStateGetInfo *g, XrActionStateBoolean *o), (s, g, o))
 PASS(xrRequestExitSession, (XrSession s), (s))
 
 // Vibration commands share the controllers' radio with their motion data. A game that sends one every frame, about
@@ -780,6 +868,96 @@ EXPORT XrResult XRAPI_CALL xrApplyHapticFeedback(XrSession s, const XrHapticActi
     return XR_SUCCESS;
 }
 
+// The CF20's touchpad stands in for a stick that rests wherever the finger lands: a swipe to the left starts on the
+// right half, so the finger's place itself would first push the stick right. Huawei's guide says that clicking the pad
+// confirms. In SteamVR the trigger does, so a click in the pad's middle also pulls that, and one nearer the edge
+// presses A. Both are a stick click.
+struct {
+    bool touched, clicked, middle;
+    XrVector2f start, stick;
+} g_pad;
+static void updatePad(XrSession s) {  // with g_inputLock held
+    XrActionStateGetInfo g{XR_TYPE_ACTION_STATE_GET_INFO};
+    REAL(xrStringToPath)(g_instance, "/user/hand/right", &g.subactionPath);
+    float at[2];
+    bool active[2] = {}, click = false;
+    for (int k = 0; k < 2; k++)
+        for (XrAction a : k ? g_padY : g_padX) {
+            XrActionStateFloat v{XR_TYPE_ACTION_STATE_FLOAT};
+            g.action = a;
+            if (XR_FAILED(REAL(xrGetActionStateFloat)(s, &g, &v)) || !v.isActive) continue;
+            at[k] = v.currentState;
+            active[k] = true;
+        }
+    if (!active[0] || !active[1]) { g_pad = {}; return; }
+    for (XrAction a : g_padClick) {
+        XrActionStateBoolean v{XR_TYPE_ACTION_STATE_BOOLEAN};
+        g.action = a;
+        click |= XR_SUCCEEDED(REAL(xrGetActionStateBoolean)(s, &g, &v)) && v.isActive && v.currentState;
+    }
+    const float reach = hypotf(at[0], at[1]);
+    const bool touched = reach < 1.3f;  // it reports the corner -1, -1 while it is not touched
+    if (click && !g_pad.clicked) g_pad.middle = reach < 0.6f;
+    g_pad.clicked = click;
+    if (touched && !g_pad.touched) g_pad.start = {at[0], at[1]};
+    g_pad.touched = touched;
+    g_pad.stick = {0, 0};
+    if (!touched) return;
+    constexpr float dead = 0.12f, full = 0.6f;
+    const float x = at[0] - g_pad.start.x, y = at[1] - g_pad.start.y, moved = hypotf(x, y);
+    if (moved > full) g_pad.start = {at[0] - x * full / moved, at[1] - y * full / moved};  // follows, so turning back acts at once
+    if (moved > dead) {
+        const float k = std::min(1.f, (moved - dead) / (full - dead)) / moved;
+        g_pad.stick = {-x * k, y * k};  // its y grows towards the user; a page follows the finger, against the stick
+    }
+}
+
+// The CF20's battery in percent, -1 if unknown. Steam Link does not send it, so the CF20's model in SteamVR shows it by
+// touches that the CF20 cannot sense: B for known, thumb rest for above a third and A for above two thirds.
+static int batteryLevel() {
+    static int level = -1;
+    static int64_t next;
+    if (nowNs() < next) return level;
+    next = nowNs() + 10000000000;
+    static void *lib = dlopen("libvrsdk.so", RTLD_NOW | RTLD_NOLOAD);
+    static auto manager = (void *(*)())dlsym(lib, "_ZN15ScheduleManager11getInstanceEv");
+    static auto read = (int (*)(void *, int))dlsym(lib, "_ZN15ScheduleManager25GetControllerBatteryLevelEi");
+    if (!lib || !manager || !read) return level;
+    LOG("controller battery %d %d", read(manager(), 0), read(manager(), 1));
+    level = read(manager(), 0);
+    return level;
+}
+
+// Holding the CF20's back button opens SteamVR's menu, by way of the left controller's menu button, the only one Steam
+// Link has for it. So it is only known on release that it was a short press, which is B.
+struct {
+    int64_t since;  // 0 while up
+    bool held;
+    int64_t bUntil, menuUntil;
+} g_back;
+static void updateBack(XrSession s) {  // with g_inputLock held
+    XrActionStateGetInfo g{XR_TYPE_ACTION_STATE_GET_INFO};
+    REAL(xrStringToPath)(g_instance, "/user/hand/right", &g.subactionPath);
+    bool down = false;
+    for (XrAction a : g_backB) {
+        XrActionStateBoolean v{XR_TYPE_ACTION_STATE_BOOLEAN};
+        g.action = a;
+        down |= XR_SUCCEEDED(REAL(xrGetActionStateBoolean)(s, &g, &v)) && v.isActive && v.currentState;
+    }
+    const int64_t now = nowNs(), press = 120000000;
+    if (down && !g_back.since) g_back.since = now;
+    if (down && !g_back.held && now - g_back.since > 500000000) {
+        g_back.held = true;
+        g_back.menuUntil = now + press;
+        LOG("back held: SteamVR's menu");
+    }
+    if (!down && g_back.since) {
+        if (!g_back.held) g_back.bUntil = now + press;
+        g_back.since = 0;
+        g_back.held = false;
+    }
+}
+
 EXPORT XrResult XRAPI_CALL xrSyncActions(XrSession s, const XrActionsSyncInfo *i) {
     std::lock_guard<std::mutex> l(g_inputLock);
     deliverReports();
@@ -787,6 +965,30 @@ EXPORT XrResult XRAPI_CALL xrSyncActions(XrSession s, const XrActionsSyncInfo *i
     t_syncing = true;
     XrResult r = REAL(xrSyncActions)(s, i);
     t_syncing = false;
+    if (g_3dof) {
+        updatePad(s);
+        updateBack(s);
+    }
+    return r;
+}
+
+EXPORT XrResult XRAPI_CALL xrGetActionStateBoolean(XrSession s, const XrActionStateGetInfo *g, XrActionStateBoolean *o) {
+    std::lock_guard<std::mutex> l(g_inputLock);
+    XrResult r = REAL(xrGetActionStateBoolean)(s, g, o);
+    if (XR_SUCCEEDED(r) && o->currentState && g_padA.count(g->action)) o->currentState = !g_pad.middle;
+    if (g_3dof && g_backB.count(g->action)) o->currentState = nowNs() < g_back.bUntil;
+    static XrPath right = [] { XrPath p = 0; REAL(xrStringToPath)(g_instance, "/user/hand/right", &p); return p; }();
+    auto battery = g_batteryAbove.find(g->action);
+    if (g_3dof && battery != g_batteryAbove.end() && g->subactionPath == right) {
+        o->isActive = XR_TRUE;
+        o->currentState = batteryLevel() > battery->second;
+        return XR_SUCCESS;
+    }
+    if (g_3dof && g_menu.count(g->action)) {  // there is no left controller to read it from
+        o->isActive = XR_TRUE;
+        o->currentState = nowNs() < g_back.menuUntil;
+        return XR_SUCCESS;
+    }
     return r;
 }
 
@@ -795,6 +997,13 @@ constexpr float kStickDeadZone = 0.16f;
 EXPORT XrResult XRAPI_CALL xrGetActionStateFloat(XrSession s, const XrActionStateGetInfo *g, XrActionStateFloat *o) {
     std::lock_guard<std::mutex> l(g_inputLock);
     XrResult r = REAL(xrGetActionStateFloat)(s, g, o);
+    if (g_3dof) {
+        if (XR_FAILED(r) || !o->isActive) return r;
+        if (g_padX.count(g->action)) o->currentState = g_pad.stick.x;
+        if (g_padY.count(g->action)) o->currentState = g_pad.stick.y;
+        if (g_trigger.count(g->action) && g_pad.clicked && g_pad.middle) o->currentState = 1;
+        return r;
+    }
     if (XR_FAILED(r) || !g->action || (g->action != g_stickX && g->action != g_stickY)) return r;
     XrActionStateGetInfo other = *g;
     other.action = g->action == g_stickX ? g_stickY : g_stickX;
@@ -820,16 +1029,46 @@ EXPORT XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(XrInstance i,
     std::string profile = pathString(s->interactionProfile);
     LOG("app suggests %u bindings for %s", s->countSuggestedBindings, profile.c_str());
     if (profile != kTouch) return XR_SUCCESS;
+    XrSystemGetInfo gi{XR_TYPE_SYSTEM_GET_INFO, nullptr, XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY};
+    XrSystemId id = 0;
+    XrSystemProperties sys{XR_TYPE_SYSTEM_PROPERTIES};
+    g_3dof = XR_SUCCEEDED(REAL(xrGetSystem)(i, &gi, &id)) && XR_SUCCEEDED(REAL(xrGetSystemProperties)(i, id, &sys)) &&
+             !sys.trackingProperties.positionTracking;
+    LOG("6DoF kit attached: %d", !g_3dof);
+    // Huawei's runtime crashes when a second profile is suggested, so this decides for the 6DoF or the 3DoF controller.
     XrInteractionProfileSuggestedBinding out{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
-    REAL(xrStringToPath)(i, kHuawei, &out.interactionProfile);
+    REAL(xrStringToPath)(i, g_3dof ? kHuawei3Dof : kHuawei, &out.interactionProfile);
+    // Huawei only reads the CF20 as the right hand's. See updatePad for its touchpad.
+    static const std::map<std::string, const char *> cf20 = {
+        {"thumbstick/x", "trackpad/x"}, {"thumbstick/y", "trackpad/y"}, {"thumbstick/click", "trackpad/click"},
+        {"thumbstick/touch", "trackpad/touch"}, {"a/click", "trackpad/click"}, {"b/click", "back/click"},
+        {"trigger/value", "trigger/value"}, {"aim/pose", "aim/pose"},
+        {"grip/pose", "aim/pose"}};
+    static const std::string right = "/user/hand/right/input/";
     std::vector<XrActionSuggestedBinding> ok;
     for (uint32_t k = 0; k < s->countSuggestedBindings; k++) {
         std::string p = pathString(s->suggestedBindings[k].binding);
+        if (p == "/user/hand/right/input/b/touch") g_batteryAbove[s->suggestedBindings[k].action] = -1;
+        if (p == "/user/hand/right/input/thumbrest/touch") g_batteryAbove[s->suggestedBindings[k].action] = 33;
+        if (p == "/user/hand/right/input/a/touch") g_batteryAbove[s->suggestedBindings[k].action] = 66;
         if (p.find("/thumbrest/") != std::string::npos) continue;
         if (p.find("/aim/pose") != std::string::npos) g_aimActions.insert(s->suggestedBindings[k].action);
         if (p.find("/grip/pose") != std::string::npos) g_gripActions.insert(s->suggestedBindings[k].action);
         if (p.find("/thumbstick/x") != std::string::npos) g_stickX = s->suggestedBindings[k].action;
         if (p.find("/thumbstick/y") != std::string::npos) g_stickY = s->suggestedBindings[k].action;
+        if (g_3dof) {
+            if (p == "/user/hand/left/input/menu/click") g_menu.insert(s->suggestedBindings[k].action);
+            auto to = p.compare(0, right.size(), right) ? cf20.end() : cf20.find(p.substr(right.size()));
+            if (to == cf20.end()) continue;
+            const XrAction action = s->suggestedBindings[k].action;
+            if (!strcmp(to->second, "trackpad/x")) g_padX.insert(action);
+            if (!strcmp(to->second, "trackpad/y")) g_padY.insert(action);
+            if (!strcmp(to->second, "trackpad/click")) g_padClick.insert(action);
+            if (to->first == "a/click") g_padA.insert(action);
+            if (to->first == "b/click") g_backB.insert(action);
+            if (!strcmp(to->second, "trigger/value")) g_trigger.insert(action);
+            p = right + to->second;
+        }
         size_t at = p.find("/squeeze/");
         if (at != std::string::npos) p.replace(at, 9, "/grip/");
         if (p == "/user/hand/right/input/system/click") p = "/user/hand/right/input/home/click";
@@ -857,8 +1096,10 @@ EXPORT XrResult XRAPI_CALL xrCreateActionSpace(XrSession s, const XrActionSpaceC
 
 EXPORT XrResult XRAPI_CALL xrGetCurrentInteractionProfile(XrSession s, XrPath u, XrInteractionProfileState *o) {
     XrResult r = REAL(xrGetCurrentInteractionProfile)(s, u, o);
-    if (XR_SUCCEEDED(r) && pathString(o->interactionProfile) == kHuawei)
-        REAL(xrStringToPath)(g_instance, kTouch, &o->interactionProfile);
+    if (XR_FAILED(r)) return r;
+    const std::string p = pathString(o->interactionProfile);
+    if (p == kHuawei) REAL(xrStringToPath)(g_instance, kTouch, &o->interactionProfile);
+    if (p == kHuawei3Dof) REAL(xrStringToPath)(g_instance, kTouchPro, &o->interactionProfile);
     return r;
 }
 
@@ -1088,6 +1329,9 @@ EXPORT XrResult XRAPI_CALL xrLocateSpace(XrSpace space, XrSpace base, XrTime t, 
     std::lock_guard<std::mutex> l(g_inputLock);
     XrResult r = REAL(xrLocateSpace)(a, b, t, loc);
     const XrVector3f &x = loc->pose.position;
+    if (g_3dof && XR_SUCCEEDED(r))
+        for (const PoseSpace &p : g_poseSpaces)
+            if (p.space == a) place3Dof(p.action, p.hand, b, t, loc);
     // A sleeping controller is reported as valid at the exact origin.
     if (XR_SUCCEEDED(r) && a != b && isHand(a) && !x.x && !x.y && !x.z) loc->locationFlags = 0;
     if (XR_SUCCEEDED(r)) addVelocity(a, b, t, loc);

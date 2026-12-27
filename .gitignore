@@ -9,3 +9,4 @@
 !docs/images/
 !docs/images/*.png
 !LICENSE
+!setup-steamvr-models.ps1

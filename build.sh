@@ -16,7 +16,8 @@ LIB=lib/arm64-v8a
 mkdir -p "$W/add/$LIB"
 "$CXX" --target=aarch64-linux-android30 -shared -fPIC -O2 -std=c++17 -static-libstdc++ -Wall \
     -fvisibility=hidden -Wl,-Bsymbolic -Wl,-soname,libopenxr_loader.so \
-    -I$MONADO/src/external/openxr_includes -I$MONADO/src/external/cgltf -DKIT_DIR="\"$MONADO/assets/models/kit\"" "$HERE/shim.cpp" \
+    -I$MONADO/src/external/openxr_includes -I$MONADO/src/external/cgltf -DKIT_DIR="\"$MONADO/assets/models/kit\"" \
+    -DCF20_GLB="\"$HERE/steamvr-driver/huaweivr_models/resources/rendermodels/huawei_cf20/huawei_cf20.glb\"" "$HERE/shim.cpp" \
     -o "$W/add/$LIB/libopenxr_loader.so" -llog -ljnigraphics -lEGL -lGLESv3 -landroid -lmediandk -ldl
 
 if [ ! -f "$W/base.apk" ]; then
@@ -25,7 +26,7 @@ if [ ! -f "$W/base.apk" ]; then
     M="$W/apk/AndroidManifest.xml"
     sed -i 's#android:value="vrlink_scene"#android:value="openxr_loader"#' "$M"
     sed -i 's#<category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />#&\n      </intent-filter>\n      <intent-filter>\n        <action android:name="com.huawei.android.vr.action.MAIN" />\n        <category android:name="android.intent.category.DEFAULT" />#' "$M"
-    sed -i 's#</application>#  <meta-data android:name="com.huawei.android.vr.application.mode" android:value="vr_only" />\n    <meta-data android:name="com.huawei.vr.application.freeDegree" android:value="6dof" />\n  </application>\n  <uses-permission android:name="com.huawei.android.permission.VR" />\n  <uses-permission android:name="com.huawei.vrhandle.permission.DEVICE_MANAGER" />\n  <queries>\n    <package android:name="com.huawei.hvrsdkserverapp" />\n  </queries>#' "$M"
+    sed -i 's#</application>#  <meta-data android:name="com.huawei.android.vr.application.mode" android:value="vr_only" />\n    <meta-data android:name="com.huawei.vr.application.freeDegree" android:value="3dof|6dof" />\n  </application>\n  <uses-permission android:name="com.huawei.android.permission.VR" />\n  <uses-permission android:name="com.huawei.vrhandle.permission.DEVICE_MANAGER" />\n  <queries>\n    <package android:name="com.huawei.hvrsdkserverapp" />\n    <package android:name="com.huawei.vrhandle" />\n  </queries>#' "$M"
     # Huawei's VR service asks for the phone call state; from target 31 that needs a permission and crashes the app.
     sed -i 's#android:targetSdkVersion="32"#android:targetSdkVersion="30"#' "$M"
     # ALVR's dex carries Huawei's LibUpdateClient and its helper classes.
@@ -42,11 +43,15 @@ fi
 
 # Present the controllers to SteamVR the way Huawei's own PC driver does: Touch input, Huawei models
 # (served by Huawei's own SteamVR driver, Steam app 1810290). Those models sit exactly at Huawei's grip pose.
+# The 3DoF controller goes by the Quest Pro's profile (see shim.cpp); setup-steamvr-models.ps1 installs its model.
 mkdir -p "$W/add/assets/config"
 unzip -p "$SRC" assets/config/controller_config.json | tr -d '\r' | sed \
     -e 's#"oculus_quest2_controller_\(left\|right\)"#"{huaweiVR}/rendermodels/huawei_controller_\1"#' \
     -e 's#Oculus Quest2 (#HUAWEI VR Glass (#' \
-    -e '/"poseAction"/,/touch_controller_pro/{s#-0.007#0.0#;s#-0.03416#0.0#;s#-0.09607#0.0#;s#-20.6#0.0#}' \
+    -e 's#"oculus_quest_pro_controller_\(left\|right\)"#"{huaweivr_models}/rendermodels/huawei_cf20"#' \
+    -e 's#Oculus Quest Pro (#HUAWEI VR Glass 3DoF (#' \
+    -e '/touch_controller"/,/touch_controller_plus/s#"sResourceRoot": "vrlink"#"sResourceRoot": "huaweivr_models"#' \
+    -e '/"poseAction"/,/touch_controller_plus/{s#-0.007#0.0#;s#-0.03416#0.0#;s#-0.09607#0.0#;s#-20.6#0.0#}' \
     >"$W/add/assets/config/controller_config.json"
 
 # VR Home draws these 576x324 images (Steam Link's logo); without them it stretches the phone icon.
