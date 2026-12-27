@@ -42,12 +42,12 @@ if [ ! -f "$W/base.apk" ]; then
     java -jar "$JAR" b -i "$W/apk" -o "$W/base.apk" -f >"$W/build.log" 2>&1
 fi
 
-# Present the controllers to SteamVR the way Huawei's own PC driver does: Touch input, Huawei models
-# (served by Huawei's own SteamVR driver, Steam app 1810290). Those models sit exactly at Huawei's grip pose.
-# The 3DoF controller goes by the Quest Pro's profile (see shim.cpp); setup-steamvr-models.ps1 installs its model.
+# Present the controllers to SteamVR the way Huawei's own PC driver does: Touch input, Huawei models. The 6DoF models
+# are copies of that driver's (Steam app 1810290), which sit exactly at Huawei's grip pose. The CF20 goes by the Quest
+# Pro's profile and the phone by the Quest 3's (see shim.cpp). setup-steamvr-models.ps1 installs all the models.
 mkdir -p "$W/add/assets/config"
 unzip -p "$SRC" assets/config/controller_config.json | tr -d '\r' | sed \
-    -e 's#"oculus_quest2_controller_\(left\|right\)"#"{huaweiVR}/rendermodels/huawei_controller_\1"#' \
+    -e 's#"oculus_quest2_controller_\(left\|right\)"#"{huaweivr_models}/rendermodels/huawei_controller_\1"#' \
     -e 's#Oculus Quest2 (#HUAWEI VR Glass (#' \
     -e 's#"oculus_quest_pro_controller_\(left\|right\)"#"{huaweivr_models}/rendermodels/huawei_cf20"#' \
     -e 's#Oculus Quest Pro (#HUAWEI VR Glass 3DoF (#' \

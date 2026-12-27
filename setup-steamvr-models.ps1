@@ -34,7 +34,4 @@ if ($Remove) {
 if (@(Get-Driver 'huaweivr_models').Count -ne 1) { throw 'SteamVR did not accept the model folder.' }
 "Models added: $target"
 Get-ChildItem "$target\resources\rendermodels" -Directory | ForEach-Object { "  $($_.Name)" }
-if (-not (Get-Driver 'huaweiVR')) {
-    'The 6DoF controllers also need HUAWEI VR Glass 6DoF Driver from Steam (free): steam://install/1810290'
-}
 'Start SteamVR to use them.'

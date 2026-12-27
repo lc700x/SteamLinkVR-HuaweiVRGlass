@@ -21,10 +21,8 @@ Valve's and Huawei's files are not in this repository. The build needs your own 
 - `alvr_client_openxr.apk` from the [lc700x/ALVR-OpenXR releases](https://github.com/lc700x/ALVR-OpenXR/releases), for Huawei's Java classes (third argument of `build.sh`)
 - `libopenxr_loader_hvr.so`, Huawei's OpenXR loader: take `lib/arm64-v8a/libopenxr_loader_hvr.so` out of that APK and put it in `deps/android_openxr/arm64-v8a/` under the folder set as `ALVR` in `build.sh`
 - OpenXR headers, cgltf and the controller models, from the Monado tree set as `MONADO` in `build.sh`
-- the CF20 and phone models in `steamvr-driver/huaweivr_models`, which the SteamVR setup archive of a release contains
+- the controller models in `steamvr-driver/huaweivr_models`, which the SteamVR setup archive of a release contains
 - `icon/vr_icon.png`, `icon/vr_icon_background.png` and `icon/vr_icon_foreground.png`: 576x324 images for VR home
-
-SteamVR shows the 6DoF controllers' models only if Huawei's [6DoF driver](https://store.steampowered.com/app/1810290) is installed on the PC. It is not included either.
 
 ## Build
 
@@ -47,11 +45,10 @@ The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. D
 
 [中文说明](#在-steamvr-中添加手柄模型)
 
-Needed for the CF20 and phone models. Tracking and buttons work without it.
+Needed to see the controllers' models, 6DoF, CF20 and phone. Tracking and buttons work without it.
 
 1. Download the SteamVR setup archive from the release and unpack it on the PC.
 2. Double-click `setup-steamvr-models.cmd`. It closes SteamVR, copies the models to `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass`, registers them and starts SteamVR again. Close any VR game first.
-3. For the 6DoF controllers, also install [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290) from the Steam store (free).
 
 To remove the models, run `setup-steamvr-models.cmd -Remove`.
 
@@ -92,7 +89,6 @@ Pair each computer once. After that, Steam Link connects from the glasses by its
 ### Before you start
 
 - On the computer, start Steam, sign in and install SteamVR.
-- Optional: install [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290) from the Steam store, then restart SteamVR. It gives SteamVR the 3D models of Huawei's controllers. Tracking does not need it, because the phone does the tracking.
 - Put the phone and the computer on the same network. 5 GHz Wi-Fi is best.
 - **The first time, you need to touch the page, and no controller pointer appears on it in the glasses.** Use one of these:
   - **Without the glasses:** unplug them, then open Steam Link from the phone's home screen.
@@ -144,7 +140,6 @@ To use a different computer, select it on the phone the same way as the first ti
 ### 准备工作
 
 - 在电脑上启动 Steam 并登录，安装好 SteamVR。
-- 可选：在 Steam 商店安装 [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290)，然后重启 SteamVR，这样 SteamVR 里才能显示华为手柄的 3D 模型。定位由手机完成，不依赖这个驱动。
 - 手机和电脑连接到同一个网络，建议使用 5 GHz Wi-Fi。
 - **第一次连接需要在页面上点按，而眼镜里的这个页面不显示手柄光标。** 请任选一种方式：
   - **不连接眼镜：** 拔下眼镜，从手机桌面打开 Steam Link。
@@ -191,11 +186,10 @@ To use a different computer, select it on the phone the same way as the first ti
 
 [English](#add-the-controller-models-to-steamvr)
 
-CF20 和手机的模型需要这一步；不安装也能定位和使用按键。
+要显示 6DoF 手柄、CF20 和手机的模型，需要这一步；不安装也能定位和使用按键。
 
 1. 从 Release 下载 SteamVR 安装包，在电脑上解压。
 2. 双击 `setup-steamvr-models.cmd`。它会关闭 SteamVR，把模型复制到 `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass` 并注册，然后重新启动 SteamVR。请先退出 VR 游戏。
-3. 6DoF 手柄还需在 Steam 商店安装免费的 [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290)。
 
 如需移除模型，运行 `setup-steamvr-models.cmd -Remove`。
 
