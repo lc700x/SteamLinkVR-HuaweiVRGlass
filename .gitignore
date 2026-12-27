@@ -1,0 +1,7 @@
+# Only our own source is tracked. Valve's and Huawei's files, and anything built from them, stay local.
+*
+!.gitignore
+!README.md
+!shim.cpp
+!AutoConnect.java
+!build.sh
