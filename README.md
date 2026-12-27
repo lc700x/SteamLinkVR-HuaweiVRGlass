@@ -1,6 +1,6 @@
 # Steam Link VR for Huawei VR Glass
 
-Makes Valve's Steam Link VR (2.0.24) run on the Huawei VR Glass with the 6DoF kit. Tested on one phone, the Huawei P40 Pro (ELS-AN00, Android 12 base).
+Makes Valve's Steam Link VR (2.0.24) run on the Huawei VR Glass, with the 6DoF kit, or without it using the CF20 controller or the phone. Tested on one phone, the Huawei P40 Pro (ELS-AN00, Android 12 base).
 
 The original app is repackaged with a replacement `libopenxr_loader.so`, which translates between Steam Link's OpenXR calls and Huawei's older OpenXR runtime. This is an unofficial project; see [Legal](#legal).
 
@@ -8,7 +8,10 @@ The original app is repackaged with a replacement `libopenxr_loader.so`, which t
 
 - `shim.cpp`: the replacement library. It handles drawing, controllers, video, sound and network fixes.
 - `AutoConnect.java`: tells the library when the connection page opens, and lets it press that page's button.
+- `TouchTap.java`: in phone control, counts the fingers on the phone's screen and notices a swipe to the left.
 - `build.sh`: repackages and signs the app.
+- `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`: add the controller models to SteamVR on the PC.
+- `restart-steamvr.cmd`: restarts SteamVR.
 
 ## Not included
 
@@ -18,9 +21,10 @@ Valve's and Huawei's files are not in this repository. The build needs your own 
 - an ALVR APK built for Huawei VR, for Huawei's Java classes (third argument of `build.sh`)
 - `libopenxr_loader_hvr.so`, from the ALVR source tree set as `ALVR` in `build.sh`
 - OpenXR headers, cgltf and the controller models, from the Monado tree set as `MONADO` in `build.sh`
+- the CF20 and phone models in `steamvr-driver/huaweivr_models`, which the SteamVR setup archive of a release contains
 - `icon/vr_icon.png`, `icon/vr_icon_background.png` and `icon/vr_icon_foreground.png`: 576x324 images for VR home
 
-SteamVR shows Huawei's controller models only if Huawei's [6DoF driver](https://store.steampowered.com/app/1810290) is installed on the PC. It is not included either.
+SteamVR shows the 6DoF controllers' models only if Huawei's [6DoF driver](https://store.steampowered.com/app/1810290) is installed on the PC. It is not included either.
 
 ## Build
 
@@ -30,7 +34,7 @@ On Windows, from Git Bash, with a JDK, Android build-tools 36.0.0, platform andr
 sh build.sh <APKEditor.jar> <work dir> <ALVR apk>
 ```
 
-The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. Delete `<work dir>/base.apk` after changing the manifest edits or `AutoConnect.java`.
+The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. Delete `<work dir>/base.apk` after changing the manifest edits, `AutoConnect.java` or `TouchTap.java`.
 
 ## Install
 
@@ -38,6 +42,44 @@ The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. D
 2. Uninstall the official Steam Link VR, because its signature differs.
 3. Run `adb install -r steamlinkvr-hvr.apk`.
 4. Start Steam Link from Huawei's VR home, with the phone unlocked.
+
+## Add the controller models to SteamVR
+
+[中文说明](#在-steamvr-中添加手柄模型)
+
+Needed for the CF20 and phone models. Tracking and buttons work without it.
+
+1. Download the SteamVR setup archive from the release and unpack it on the PC.
+2. Double-click `setup-steamvr-models.cmd`. It closes SteamVR, copies the models to `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass`, registers them and starts SteamVR again. Close any VR game first.
+3. For the 6DoF controllers, also install [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290) from the Steam store (free).
+
+To remove the models, run `setup-steamvr-models.cmd -Remove`.
+
+## Without the 6DoF kit: CF20 controller or phone
+
+[中文说明](#不用-6dof-套件cf20-手柄或手机)
+
+The app uses whichever controller Huawei's VR service is using. SteamVR shows it as the right controller.
+
+| CF20 | In SteamVR |
+|---|---|
+| Trigger | Trigger |
+| Touchpad slide | Thumbstick |
+| Touchpad click, centre | Trigger and thumbstick click |
+| Touchpad click, edge | A and thumbstick click |
+| Back, short press | B |
+| Back, held | SteamVR menu |
+
+For the phone, turn on Huawei's phone control mode (手机操控模式):
+
+| Phone screen | In SteamVR |
+|---|---|
+| Tap | Trigger (left click on the desktop) |
+| Two-finger tap | Thumbstick click (right click on the desktop) |
+| Slide | Thumbstick |
+| Swipe left and hold | SteamVR menu |
+
+SteamVR keeps the controller model it saw first. After switching between the CF20 and the phone, close Steam Link on the glasses, run `restart-steamvr.cmd` on the PC, then open Steam Link again.
 
 ## Connect a new Steam computer
 
@@ -143,9 +185,48 @@ To use a different computer, select it on the phone the same way as the first ti
 - 如果找不到电脑，请确认 Steam 正在运行，并且两台设备在同一个网络。
 - 请保持手机解锁。锁屏时连接页面会暂停。
 
+## 在 SteamVR 中添加手柄模型
+
+[English](#add-the-controller-models-to-steamvr)
+
+CF20 和手机的模型需要这一步；不安装也能定位和使用按键。
+
+1. 从 Release 下载 SteamVR 安装包，在电脑上解压。
+2. 双击 `setup-steamvr-models.cmd`。它会关闭 SteamVR，把模型复制到 `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass` 并注册，然后重新启动 SteamVR。请先退出 VR 游戏。
+3. 6DoF 手柄还需在 Steam 商店安装免费的 [HUAWEI VR Glass 6DoF Driver](https://store.steampowered.com/app/1810290)。
+
+如需移除模型，运行 `setup-steamvr-models.cmd -Remove`。
+
+## 不用 6DoF 套件：CF20 手柄或手机
+
+[English](#without-the-6dof-kit-cf20-controller-or-phone)
+
+应用使用华为 VR 服务当前使用的手柄，在 SteamVR 中显示为右手柄。
+
+| CF20 | SteamVR 中 |
+|---|---|
+| 扳机 | 扳机 |
+| 触摸板滑动 | 摇杆 |
+| 按下触摸板中间 | 扳机和摇杆按下 |
+| 按下触摸板边缘 | A 和摇杆按下 |
+| 短按返回键 | B |
+| 长按返回键 | SteamVR 菜单 |
+
+使用手机时，请打开华为的手机操控模式：
+
+| 手机屏幕 | SteamVR 中 |
+|---|---|
+| 单指点按 | 扳机（桌面上为左键） |
+| 双指点按 | 摇杆按下（桌面上为右键） |
+| 滑动 | 摇杆 |
+| 向左滑动并按住 | SteamVR 菜单 |
+
+SteamVR 会保留它最先识别到的手柄模型。在 CF20 和手机之间切换后，请先在眼镜里关闭 Steam Link，在电脑上运行 `restart-steamvr.cmd`，再重新打开 Steam Link。
+
 ## Known limits
 
 - A hot phone causes lag.
+- The CF20 and the phone report rotation only; their position is estimated from an arm model. The CF20 has no vibration.
 - Vibration is limited to 10 commands a second per hand after a short burst. Without the limit, some games make both controllers disconnect.
 - The connection uses IPv4 only.
 
@@ -175,7 +256,7 @@ Steam, Steam Link, SteamVR and Valve are trademarks of Valve Corporation. Huawei
 
 ### Licence for this code
 
-The original code and README text in this repository are under the [MIT licence](LICENSE), copyright (c) 2026 lc700x. It covers only `shim.cpp`, `AutoConnect.java`, `build.sh`, `.gitignore` and the text of this README.
+The original code and README text in this repository are under the [MIT licence](LICENSE), copyright (c) 2026 lc700x. It covers only `shim.cpp`, `AutoConnect.java`, `TouchTap.java`, `build.sh`, `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`, `restart-steamvr.cmd`, `.gitignore` and the text of this README.
 
 It does not cover the screenshots in `docs/images`, or any software of Valve, Huawei or other third parties. A built or released APK contains such software, so the MIT licence does not give you permission to share that APK.
 
