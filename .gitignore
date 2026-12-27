@@ -4,9 +4,12 @@
 !README.md
 !shim.cpp
 !AutoConnect.java
+!TouchTap.java
+!restart-steamvr.cmd
 !build.sh
 !docs/
 !docs/images/
 !docs/images/*.png
 !LICENSE
 !setup-steamvr-models.ps1
+!setup-steamvr-models.cmd

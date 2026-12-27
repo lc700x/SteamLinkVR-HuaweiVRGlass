@@ -17,7 +17,8 @@ mkdir -p "$W/add/$LIB"
 "$CXX" --target=aarch64-linux-android30 -shared -fPIC -O2 -std=c++17 -static-libstdc++ -Wall \
     -fvisibility=hidden -Wl,-Bsymbolic -Wl,-soname,libopenxr_loader.so \
     -I$MONADO/src/external/openxr_includes -I$MONADO/src/external/cgltf -DKIT_DIR="\"$MONADO/assets/models/kit\"" \
-    -DCF20_GLB="\"$HERE/steamvr-driver/huaweivr_models/resources/rendermodels/huawei_cf20/huawei_cf20.glb\"" "$HERE/shim.cpp" \
+    -DCF20_GLB="\"$HERE/steamvr-driver/huaweivr_models/resources/rendermodels/huawei_cf20/huawei_cf20.glb\"" \
+    -DPHONE_GLB="\"$HERE/steamvr-driver/huaweivr_models/resources/rendermodels/huawei_phone/huawei_phone.glb\"" "$HERE/shim.cpp" \
     -o "$W/add/$LIB/libopenxr_loader.so" -llog -ljnigraphics -lEGL -lGLESv3 -landroid -lmediandk -ldl
 
 if [ ! -f "$W/base.apk" ]; then
@@ -35,8 +36,8 @@ if [ ! -f "$W/base.apk" ]; then
     # AutoConnect.java: lets the shim press the connection page's own button, since the headset
     # never shows a controller pointer over that page (confirmed live; see shim.cpp).
     mkdir -p "$W/apk/dex-src"
-    javac -d "$W/apk/dex-src" -cp "$SDK/platforms/android-34/android.jar" --release 8 "$HERE/AutoConnect.java" >>"$W/build.log" 2>&1
-    "$BT/d8.bat" --output "$W/apk/dex-src" --min-api 30 "$W/apk/dex-src/com/hvrshim/AutoConnect.class" >>"$W/build.log" 2>&1
+    javac -d "$W/apk/dex-src" -cp "$SDK/platforms/android-34/android.jar" --release 8 "$HERE/AutoConnect.java" "$HERE/TouchTap.java" >>"$W/build.log" 2>&1
+    "$BT/d8.bat" --output "$W/apk/dex-src" --min-api 30 "$W/apk/dex-src/com/hvrshim/"*.class >>"$W/build.log" 2>&1
     mv "$W/apk/dex-src/classes.dex" "$W/apk/dex/classes3.dex"
     java -jar "$JAR" b -i "$W/apk" -o "$W/base.apk" -f >"$W/build.log" 2>&1
 fi
@@ -50,8 +51,10 @@ unzip -p "$SRC" assets/config/controller_config.json | tr -d '\r' | sed \
     -e 's#Oculus Quest2 (#HUAWEI VR Glass (#' \
     -e 's#"oculus_quest_pro_controller_\(left\|right\)"#"{huaweivr_models}/rendermodels/huawei_cf20"#' \
     -e 's#Oculus Quest Pro (#HUAWEI VR Glass 3DoF (#' \
-    -e '/touch_controller"/,/touch_controller_plus/s#"sResourceRoot": "vrlink"#"sResourceRoot": "huaweivr_models"#' \
-    -e '/"poseAction"/,/touch_controller_plus/{s#-0.007#0.0#;s#-0.03416#0.0#;s#-0.09607#0.0#;s#-20.6#0.0#}' \
+    -e 's#"oculus_quest_plus_controller_\(left\|right\)"#"{huaweivr_models}/rendermodels/huawei_phone"#' \
+    -e 's#Oculus Quest3 (#HUAWEI VR Glass Phone (#' \
+    -e '/touch_controller"/,/pico_neo3_controller/s#"sResourceRoot": "vrlink"#"sResourceRoot": "huaweivr_models"#' \
+    -e '/"poseAction"/,/pico_neo3_controller/{s#-0.007#0.0#;s#-0.03416#0.0#;s#-0.09607#0.0#;s#-20.6#0.0#}' \
     >"$W/add/assets/config/controller_config.json"
 
 # VR Home draws these 576x324 images (Steam Link's logo); without them it stretches the phone icon.

@@ -345,11 +345,16 @@ GLuint compileShader(GLenum type, const char *src) {
 EMBED(kKitLeft, "cv10_kit_left.glb");
 EMBED(kKitRight, "cv10_kit_right.glb");
 EMBED_FILE(kCf20, CF20_GLB);
+EMBED_FILE(kPhone, PHONE_GLB);  // from Huawei's VR home
 
 // The models are authored in Huawei's grip pose, which is its aim pose pitched up 30 degrees.
 const XrPosef kModelInAim{{0.258819f, 0, 0, 0.965926f}, {0, 0, 0}};
 // The CF20's own points straight ahead, and its ray starts at its front edge.
 const XrPosef kCf20InAim{{0, 0, 0, 1}, {0, -0.014f, 0.048f}};
+// The phone's is centred where the CF20's is, on the wrist, as in Huawei's VR home: screen up, top forward. Its
+// ray starts at the top edge.
+const XrPosef kPhoneInAim{{0, 0, 0, 1}, {0, 0, 0.08f}};
+std::atomic<bool> g_phone;  // see updatePhoneInput
 
 // The app's own pose spaces. It creates them before suggesting bindings, so which action is aim or
 // grip is only known later; several menus each have their own, and only the active one can be located.
@@ -368,6 +373,7 @@ std::mutex g_inputLock;
 // later and somewhere else. So a report waits here for the next xrSyncActions. Those that xrSyncActions makes
 // itself go straight through; it repeats them until they have.
 void (*g_controllerReport)(int hand, int status);
+void *g_vrsdk;  // libvrsdk.so
 std::vector<std::pair<int, int>> g_reports;
 std::mutex g_reportLock;
 thread_local bool t_syncing;
@@ -389,7 +395,7 @@ void deliverReports() {
 // Replaces the function's address in libvrsdk's table, which Huawei registers it from in xrCreateInstance or later.
 int hookReports(dl_phdr_info *info, size_t, void *) {
     if (!info->dlpi_name || !strstr(info->dlpi_name, "libvrsdk.so")) return 0;
-    void *lib = dlopen(info->dlpi_name, RTLD_NOW | RTLD_NOLOAD);
+    void *lib = g_vrsdk = dlopen(info->dlpi_name, RTLD_NOW | RTLD_NOLOAD);
     void *real = lib ? dlsym(lib, "_ZN10Controller24controllerStatusCallBackEi21HVR_CONTROLLER_STATUS") : nullptr;
     int hooked = 0;
     for (int i = 0; real && i < info->dlpi_phnum; i++) {
@@ -408,7 +414,7 @@ int hookReports(dl_phdr_info *info, size_t, void *) {
 }
 std::set<XrAction> g_aimActions, g_gripActions;
 XrAction g_stickX, g_stickY;
-std::set<XrAction> g_padX, g_padY, g_padClick, g_padA, g_trigger, g_backB, g_menu;
+std::set<XrAction> g_padX, g_padY, g_padClick, g_padA, g_stickClick, g_trigger, g_backB, g_menu;
 std::map<XrAction, int> g_batteryAbove;  // see batteryLevel
   // the CF20's
 
@@ -482,7 +488,7 @@ bool place3Dof(XrAction action, int hand, XrSpace base, XrTime t, XrSpaceLocatio
     // The model works in the stage, so that it does not depend on the space asked for.
     const XrQuaternionf q = mul(in.pose.orientation, mul(loc->pose.orientation, kModelInAim.orientation));
     const XrPosef grip{q, armModel(q, head.pose, t)};
-    loc->pose = compose(inverse(in.pose), g_gripActions.count(action) ? grip : compose(grip, inverse(kCf20InAim)));
+    loc->pose = compose(inverse(in.pose), g_gripActions.count(action) ? grip : compose(grip, inverse(g_phone ? kPhoneInAim : kCf20InAim)));
     loc->locationFlags = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT |
                          XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
     return true;
@@ -502,6 +508,19 @@ bool locateHand(const std::set<XrAction> &actions, int hand, XrSpace base, XrTim
         return true;
     }
     return false;
+}
+
+// Whether Huawei takes its 3DoF input from the phone, as chosen for its VR home, instead of from the CF20. It asks
+// libvrsdk as Huawei's xrGetControllerTypeHW does, which the runtime does not hand out.
+void updatePhoneInput() {  // with g_inputLock held
+    static int n;
+    if (n++ % 30 || !g_vrsdk) return;
+    attachThread();
+    static auto framework = (void *(*)())dlsym(g_vrsdk, "_ZN12HvrFramework11GetInstanceEv");
+    static auto isPhone = (bool (*)(void *))dlsym(g_vrsdk, "_ZN12HvrFramework17IsPhoneControllerEv");
+    const bool now = framework && isPhone && isPhone(framework());
+    if (now != g_phone || n == 1) LOG("phone input: %d (query %d)", now, framework && isPhone);
+    g_phone = now;
 }
 
 struct ControllerModel {
@@ -577,18 +596,21 @@ struct Compositor {
     std::map<GLuint, GLuint> targets;  // framebuffer of each Huawei image
     XrSwapchain eye[2] = {};
     int32_t w = 0, h = 0;
-    ControllerModel models[2];
+    ControllerModel models[2], phoneModel;
+    bool phone = false;  // see phoneInput
     GLuint modelProgram = 0, depth = 0;
 
     void initModels() {
         models[0].load(kKitLeft, kKitLeft_end - kKitLeft);
-        if (g_3dof) models[1].load(kCf20, kCf20_end - kCf20);
-        else models[1].load(kKitRight, kKitRight_end - kKitRight);
+        if (g_3dof) {
+            models[1].load(kCf20, kCf20_end - kCf20);
+            phoneModel.load(kPhone, kPhone_end - kPhone);
+        } else models[1].load(kKitRight, kKitRight_end - kKitRight);
         GLuint vs = compileShader(GL_VERTEX_SHADER, "#version 300 es\n"
             "layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 t;\n"
-            "uniform vec4 q; uniform vec3 o; uniform vec4 f; out vec3 vn; out vec2 uv;\n"  // f: tan l, r, u, d
+            "uniform vec4 q; uniform vec3 o; uniform float s; uniform vec4 f; out vec3 vn; out vec2 uv;\n"  // f: tan l, r, u, d
             "vec3 rot(vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n"
-            "void main() { vec3 e = rot(p) + o; vn = rot(n); uv = t; const float a = 0.02, z = 20.0;\n"
+            "void main() { vec3 e = rot(p * s) + o; vn = rot(n); uv = t; const float a = 0.02, z = 20.0;\n"
             "  gl_Position = vec4((2.0 * e.x + (f.y + f.x) * e.z) / (f.y - f.x),\n"
             "                     (2.0 * e.y + (f.z + f.w) * e.z) / (f.z - f.w),\n"
             "                     (-(z + a) * e.z - 2.0 * z * a) / (z - a), -e.z); }");
@@ -620,9 +642,14 @@ struct Compositor {
             XrPosef m = compose(inverse(view.pose), hand[k]);
             glUniform4fv(glGetUniformLocation(modelProgram, "q"), 1, &m.orientation.x);
             glUniform3fv(glGetUniformLocation(modelProgram, "o"), 1, &m.position.x);
-            glBindTexture(GL_TEXTURE_2D, models[k].tex);
-            glBindVertexArray(models[k].vao);
-            glDrawElements(GL_TRIANGLES, models[k].count, GL_UNSIGNED_INT, nullptr);
+            const bool isPhone = k == 1 && phone;
+            const ControllerModel &c = isPhone ? phoneModel : models[k];
+            // Huawei's VR home shrinks the phone as it nears the head: by 0.4 of its distance's change from rest.
+            const float away = sqrtf(m.position.x * m.position.x + m.position.y * m.position.y + m.position.z * m.position.z);
+            glUniform1f(glGetUniformLocation(modelProgram, "s"), isPhone ? 0.6f + 0.4f * away / 0.873f : 1);
+            glBindTexture(GL_TEXTURE_2D, c.tex);
+            glBindVertexArray(c.vao);
+            glDrawElements(GL_TRIANGLES, c.count, GL_UNSIGNED_INT, nullptr);
         }
         glBindVertexArray(0);
         glDisable(GL_DEPTH_TEST);
@@ -694,6 +721,7 @@ struct Compositor {
         XrPosef hand[2];
         bool visible[2] = {};
         const bool video = nowNs() - g_lastVideoImage < 1000000000;
+        phone = g_phone;
         for (int k = 0; k < 2 && !video; k++) {
             XrPosef aim, grip;
             visible[k] = locateHand(g_aimActions, k, base, fi->displayTime, &aim);
@@ -703,7 +731,7 @@ struct Compositor {
                 if (log) LOG("hand %d not tracked", k);
                 continue;
             }
-            hand[k] = compose(aim, g_3dof ? kCf20InAim : kModelInAim);
+            hand[k] = compose(aim, phone ? kPhoneInAim : g_3dof ? kCf20InAim : kModelInAim);
             if (log && locateHand(g_gripActions, k, base, fi->displayTime, &grip)) {
                 XrPosef d = compose(inverse(aim), grip);
                 LOG("hand %d aim pos %.3f %.3f %.3f rot %.3f %.3f %.3f %.3f | grip in aim %.3f %.3f %.3f rot %.3f %.3f %.3f %.3f",
@@ -787,6 +815,8 @@ const char *kHuawei3Dof = "/interaction_profiles/huawei/controller";  // the CF2
 const char *kTouch = "/interaction_profiles/oculus/touch_controller";
 // Has the same controls. The CF20 goes by it, so that build.sh can give it a SteamVR model of its own.
 const char *kTouchPro = "/interaction_profiles/facebook/touch_controller_pro";
+// And the phone by this one, for its own model. Both are read through the bindings suggested for Touch.
+const char *kTouchPlus = "/interaction_profiles/meta/touch_controller_plus";
 
 std::string pathString(XrPath p) {
     char buf[XR_MAX_PATH_LENGTH] = "";
@@ -871,11 +901,17 @@ EXPORT XrResult XRAPI_CALL xrApplyHapticFeedback(XrSession s, const XrHapticActi
 // The CF20's touchpad stands in for a stick that rests wherever the finger lands: a swipe to the left starts on the
 // right half, so the finger's place itself would first push the stick right. Huawei's guide says that clicking the pad
 // confirms. In SteamVR the trigger does, so a click in the pad's middle also pulls that, and one nearer the edge
-// presses A. Both are a stick click.
+// presses A. Both are a stick click. A phone has no trigger, so a tap with one finger only pulls the trigger, and one
+// with two is only the stick click, which SteamVR's desktop takes as the right mouse button.
 struct {
     bool touched, clicked, middle;
     XrVector2f start, stick;
+    bool left, right, pending;  // the trigger, the stick click (right button on SteamVR's desktop), and see updatePad
+    bool back;  // the phone's swipe to the left while still down, see updateBack
+    int64_t since, until;
 } g_pad;
+jclass g_tapClass;  // TouchTap.java
+jfieldID g_tapFingers, g_tapSwiped;
 static void updatePad(XrSession s) {  // with g_inputLock held
     XrActionStateGetInfo g{XR_TYPE_ACTION_STATE_GET_INFO};
     REAL(xrStringToPath)(g_instance, "/user/hand/right", &g.subactionPath);
@@ -897,12 +933,41 @@ static void updatePad(XrSession s) {  // with g_inputLock held
     }
     const float reach = hypotf(at[0], at[1]);
     const bool touched = reach < 1.3f;  // it reports the corner -1, -1 while it is not touched
-    if (click && !g_pad.clicked) g_pad.middle = reach < 0.6f;
+    // A phone has no trigger and Huawei's phone mode sends a tap as a pad click, wherever it is: all of those pull it.
+    const bool pressed = click && !g_pad.clicked;
+    if (pressed) g_pad.middle = g_phone || reach < 0.6f;
     g_pad.clicked = click;
+    if (g_phone) {
+        // One finger is the left button, two are the right one. The second may land a little after the first, so it
+        // is decided 80 ms later, or on release, and then held for at least 100 ms.
+        const int64_t now = nowNs();
+        if (pressed) g_pad.since = now, g_pad.pending = true, g_pad.until = 0, g_pad.left = g_pad.right = false;
+        if (g_pad.pending && (now - g_pad.since > 80000000 || !click)) {
+            JNIEnv *env = nullptr;
+            attachThread();
+            const bool two = g_tapClass && g_vm->GetEnv((void **)&env, JNI_VERSION_1_6) == JNI_OK &&
+                             env->GetStaticIntField(g_tapClass, g_tapFingers) > 1;
+            g_pad.pending = false;
+            g_pad.until = now + 100000000;
+            g_pad.left = !two;
+            LOG("phone tap: %d finger(s)", two ? 2 : 1);
+            g_pad.right = two;
+        }
+        if (!g_pad.pending && !click && now >= g_pad.until) g_pad.left = g_pad.right = false;
+        JNIEnv *env = nullptr;
+        attachThread();
+        const bool back = g_tapClass && g_vm->GetEnv((void **)&env, JNI_VERSION_1_6) == JNI_OK &&
+                          env->GetStaticBooleanField(g_tapClass, g_tapSwiped);
+        if (back && !g_pad.back) LOG("phone swiped left");
+        g_pad.back = back;
+        if (back) g_pad.left = g_pad.right = g_pad.pending = false;  // not a tap, and it does not scroll
+    } else {
+        g_pad.left = click && g_pad.middle;
+    }
     if (touched && !g_pad.touched) g_pad.start = {at[0], at[1]};
     g_pad.touched = touched;
     g_pad.stick = {0, 0};
-    if (!touched) return;
+    if (!touched || g_pad.back) return;
     constexpr float dead = 0.12f, full = 0.6f;
     const float x = at[0] - g_pad.start.x, y = at[1] - g_pad.start.y, moved = hypotf(x, y);
     if (moved > full) g_pad.start = {at[0] - x * full / moved, at[1] - y * full / moved};  // follows, so turning back acts at once
@@ -956,6 +1021,16 @@ static void updateBack(XrSession s) {  // with g_inputLock held
         g_back.since = 0;
         g_back.held = false;
     }
+    // The phone's swipe to the left, held, is SteamVR's menu too.
+    static int64_t swiped;
+    static bool opened;
+    if (!g_pad.back) swiped = 0, opened = false;
+    else if (!swiped) swiped = now;
+    else if (!opened && now - swiped > 500000000) {
+        opened = true;
+        g_back.menuUntil = now + press;
+        LOG("swipe held: SteamVR's menu");
+    }
 }
 
 EXPORT XrResult XRAPI_CALL xrSyncActions(XrSession s, const XrActionsSyncInfo *i) {
@@ -966,6 +1041,7 @@ EXPORT XrResult XRAPI_CALL xrSyncActions(XrSession s, const XrActionsSyncInfo *i
     XrResult r = REAL(xrSyncActions)(s, i);
     t_syncing = false;
     if (g_3dof) {
+        updatePhoneInput();
         updatePad(s);
         updateBack(s);
     }
@@ -976,6 +1052,8 @@ EXPORT XrResult XRAPI_CALL xrGetActionStateBoolean(XrSession s, const XrActionSt
     std::lock_guard<std::mutex> l(g_inputLock);
     XrResult r = REAL(xrGetActionStateBoolean)(s, g, o);
     if (XR_SUCCEEDED(r) && o->currentState && g_padA.count(g->action)) o->currentState = !g_pad.middle;
+    if (g_phone && XR_SUCCEEDED(r) && g_stickClick.count(g->action)) o->currentState = g_pad.right;
+    if (g_phone && XR_SUCCEEDED(r) && g_pad.left && g_trigger.count(g->action)) o->currentState = XR_TRUE;
     if (g_3dof && g_backB.count(g->action)) o->currentState = nowNs() < g_back.bUntil;
     static XrPath right = [] { XrPath p = 0; REAL(xrStringToPath)(g_instance, "/user/hand/right", &p); return p; }();
     auto battery = g_batteryAbove.find(g->action);
@@ -1001,7 +1079,7 @@ EXPORT XrResult XRAPI_CALL xrGetActionStateFloat(XrSession s, const XrActionStat
         if (XR_FAILED(r) || !o->isActive) return r;
         if (g_padX.count(g->action)) o->currentState = g_pad.stick.x;
         if (g_padY.count(g->action)) o->currentState = g_pad.stick.y;
-        if (g_trigger.count(g->action) && g_pad.clicked && g_pad.middle) o->currentState = 1;
+        if (g_trigger.count(g->action) && g_pad.left) o->currentState = 1;
         return r;
     }
     if (XR_FAILED(r) || !g->action || (g->action != g_stickX && g->action != g_stickY)) return r;
@@ -1065,6 +1143,7 @@ EXPORT XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(XrInstance i,
             if (!strcmp(to->second, "trackpad/y")) g_padY.insert(action);
             if (!strcmp(to->second, "trackpad/click")) g_padClick.insert(action);
             if (to->first == "a/click") g_padA.insert(action);
+            if (to->first == "thumbstick/click") g_stickClick.insert(action);
             if (to->first == "b/click") g_backB.insert(action);
             if (!strcmp(to->second, "trigger/value")) g_trigger.insert(action);
             p = right + to->second;
@@ -1099,7 +1178,9 @@ EXPORT XrResult XRAPI_CALL xrGetCurrentInteractionProfile(XrSession s, XrPath u,
     if (XR_FAILED(r)) return r;
     const std::string p = pathString(o->interactionProfile);
     if (p == kHuawei) REAL(xrStringToPath)(g_instance, kTouch, &o->interactionProfile);
-    if (p == kHuawei3Dof) REAL(xrStringToPath)(g_instance, kTouchPro, &o->interactionProfile);
+    if (p == kHuawei3Dof) REAL(xrStringToPath)(g_instance, g_phone ? kTouchPlus : kTouchPro, &o->interactionProfile);
+    static std::string last;
+    if (p != last) LOG("current profile %s, phone %d, reported as %s", p.c_str(), g_phone.load(), pathString(o->interactionProfile).c_str()), last = p;
     return r;
 }
 
@@ -2014,6 +2095,14 @@ static void registerAutoConnect(ANativeActivity *activity) {
     JNINativeMethod methods[] = {{"created", "(Landroid/app/Activity;)V", (void *)autoConnectCreated},
                                  {"run", "()V", (void *)autoConnectRun}};
     env->RegisterNatives(cls, methods, 2);
+    jclass tap = (jclass)env->CallObjectMethod(loader, loadClass, env->NewStringUTF("com.hvrshim.TouchTap"));
+    if (!env->ExceptionCheck() && tap) {
+        g_tapClass = (jclass)env->NewGlobalRef(tap);
+        g_tapFingers = env->GetStaticFieldID(tap, "fingers", "I");
+        g_tapSwiped = env->GetStaticFieldID(tap, "swipedLeft", "Z");
+        env->CallStaticVoidMethod(tap, env->GetStaticMethodID(tap, "start", "(Landroid/content/Context;)V"), activity->clazz);
+    }
+    if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
     jobject ac = env->NewObject(cls, env->GetMethodID(cls, "<init>", "()V"));
     jobject app = env->CallObjectMethod(activity->clazz, env->GetMethodID(env->GetObjectClass(activity->clazz), "getApplication",
                                                                           "()Landroid/app/Application;"));
