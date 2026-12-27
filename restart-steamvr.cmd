@@ -11,18 +11,13 @@ if not exist "%VR%\bin\win64\vrstartup.exe" (
 )
 
 echo Closing SteamVR...
-taskkill /IM vrmonitor.exe >nul 2>&1
-set tries=30
-:wait
-tasklist | findstr /i "vrserver.exe vrmonitor.exe" >nul || goto start
-set /a tries-=1
-if %tries% leq 0 (
-    echo SteamVR did not close. Close any VR game, then run this again.
+rem Asks SteamVR's window to close and gives it 30 seconds. It is never killed: that can turn its add-ons off.
+powershell -NoProfile -Command "Get-Process vrmonitor -ErrorAction SilentlyContinue | ForEach-Object { $null = $_.CloseMainWindow() }; for ($i = 0; $i -lt 30 -and (Get-Process vrserver, vrmonitor -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }; exit [int][bool](Get-Process vrserver, vrmonitor -ErrorAction SilentlyContinue)"
+if errorlevel 1 (
+    echo SteamVR did not close. Close it yourself, then run this again.
     pause
     exit /b 1
 )
-ping -n 2 127.0.0.1 >nul
-goto wait
 
 :start
 if not "%~1"=="" call %*
