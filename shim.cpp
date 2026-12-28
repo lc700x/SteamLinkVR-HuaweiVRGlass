@@ -978,7 +978,7 @@ static void updatePad(XrSession s) {  // with g_inputLock held
     }
 }
 
-// Huawei's reading of a controller's battery in percent, -1 if unknown. The CF20 is number 0; the 6DoF kit has 0 and 1.
+// Huawei's reading of a controller's battery in percent, -1 if unknown. Number 0 is the right hand's, as is the CF20, and 1 the left.
 static int controllerBattery(int number) {
     static void *lib = dlopen("libvrsdk.so", RTLD_NOW | RTLD_NOLOAD);
     static auto manager = (void *(*)())dlsym(lib, "_ZN15ScheduleManager11getInstanceEv");
@@ -1057,7 +1057,7 @@ static void sendBattery() {  // with g_inputLock held
     static int64_t next;
     if (nowNs() < next) return;
     next = nowNs() + 10000000000;
-    const int left = g_3dof ? -1 : controllerBattery(0), right = g_3dof ? batteryLevel() : controllerBattery(1);
+    const int left = g_3dof ? -1 : controllerBattery(1), right = g_3dof ? batteryLevel() : controllerBattery(0);
     static const int sock = [] {
         const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), on = 1;
         setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof on);
