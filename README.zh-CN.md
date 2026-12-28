@@ -19,7 +19,7 @@
 - `build.sh`：重新打包并签名应用。
 - `setup-steamvr-models.cmd`、`setup-steamvr-models.ps1`：在电脑上把手柄模型添加到 SteamVR。
 - `restart-steamvr.cmd`：重新启动 SteamVR。
-- `driver/battery.cpp`：一个小型 SteamVR 驱动，在 SteamVR 状态栏显示手柄电量。`driver\build.cmd` 用 Visual Studio 的 C++ 工具和 OpenVR 头文件把它编译到模型目录中。
+- `driver/battery.cpp`：一个小型 SteamVR 驱动，在 SteamVR 状态栏显示手柄电量，并把手柄模型切换为当前使用的那一种。`driver\build.cmd` 用 Visual Studio 的 C++ 工具和 OpenVR 头文件把它编译到模型目录中。
 
 ## 不包含的内容
 
@@ -53,7 +53,11 @@ sh build.sh <APKEditor.jar> <工作目录> <ALVR apk>
 
 要显示 6DoF 手柄、CF20 和手机的模型，以及在 SteamVR 状态栏显示它们的电量，需要这一步；不安装也能定位和使用按键。
 
-Steam Link 不传递手柄电量，因此由手机在局域网内广播（UDP 端口 47801）。手机操控时显示手机电量。
+请使用与应用同一版本的安装包，更新应用后再运行一次：两者版本一致时，CF20 和手机的射线才能对准。
+
+Steam Link 不传递手柄电量，因此由手机在局域网内广播电量和当前使用的手柄类型（UDP 端口 47801）。手机操控时显示手机电量。电量以左手、右手两个电池图标显示在时钟旁。头显上报自身电量时，Steam 状态栏会隐藏手柄电量（且在没有电池的电脑上也无法显示头显电量），因此驱动会关闭头显的电量上报。
+
+与 Quest 一样，SteamVR 中的音量是头显的媒体音量，而不是电脑音量。
 
 1. 从[最新版本](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest)下载 SteamVR 安装包，在电脑上解压。
 2. 双击 `setup-steamvr-models.cmd`。它会关闭 SteamVR，把模型复制到 `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass` 并注册，然后重新启动 SteamVR。请先退出 VR 游戏，并在眼镜里关闭 Steam Link。
@@ -84,7 +88,7 @@ Steam Link 不传递手柄电量，因此由手机在局域网内广播（UDP �
 
 两种模型在 SteamVR 中都显示电量：CF20 手柄的电量，手机操控时为手机电量。
 
-SteamVR 会保留它最先识别到的手柄模型。在 CF20 和手机之间切换后，请先在眼镜里关闭 Steam Link，在电脑上运行 `restart-steamvr.cmd`，再重新打开 Steam Link。
+[在 SteamVR 中添加手柄模型](#在-steamvr-中添加手柄模型)后，模型会跟随当前使用的手柄切换，无需重启 SteamVR。安装或取下 6DoF 套件后，请关闭 Steam Link 再重新打开。
 
 ## 连接新的 Steam 电脑
 

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds steamlinkvr-hvr.apk from the original Steam Link VR APK. Run from Git Bash:
 #   sh build.sh <APKEditor.jar> <work dir> <installed ALVR apk, for its Huawei classes>
-# The repackaged APK is cached as <work dir>/base.apk; delete it after changing the manifest edits.
+# The repackaged APK is cached as <work dir>/base.apk; delete it after changing the manifest edits or a .java file,
+# or the app keeps the old Java classes (a missing method crashes it).
 set -e
 JAR=$1; W=$2; ALVR_APK=$3
 HERE=$(cd "$(dirname "$0")" && pwd -W)

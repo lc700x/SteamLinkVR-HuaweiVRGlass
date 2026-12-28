@@ -354,6 +354,9 @@ const XrPosef kCf20InAim{{0, 0, 0, 1}, {0, -0.014f, 0.048f}};
 // The phone's is centred where the CF20's is, on the wrist, as in Huawei's VR home: screen up, top forward. Its
 // ray starts at the top edge.
 const XrPosef kPhoneInAim{{0, 0, 0, 1}, {0, 0, 0.08f}};
+// The laser in SteamVR's model of the 6DoF controller, 39.4 degrees down. SteamVR keeps the laser of the first model
+// it saw, so its models of the CF20 and the phone have this one too, and are tilted to fit.
+const XrPosef kSteamVrLaser{{-0.337095f, 0, 0, 0.941471f}, {0, -0.039f, -0.007f}};
 std::atomic<bool> g_phone;  // see updatePhoneInput
 
 // The app's own pose spaces. It creates them before suggesting bindings, so which action is aim or
@@ -487,8 +490,9 @@ bool place3Dof(XrAction action, int hand, XrSpace base, XrTime t, XrSpaceLocatio
     // Huawei pitches the aim pose 30 degrees down from every controller's body, but the CF20 is pointed like a remote.
     // The model works in the stage, so that it does not depend on the space asked for.
     const XrQuaternionf q = mul(in.pose.orientation, mul(loc->pose.orientation, kModelInAim.orientation));
-    const XrPosef grip{q, armModel(q, head.pose, t)};
-    loc->pose = compose(inverse(in.pose), g_gripActions.count(action) ? grip : compose(grip, inverse(g_phone ? kPhoneInAim : kCf20InAim)));
+    const XrPosef aim = compose({q, armModel(q, head.pose, t)}, inverse(g_phone ? kPhoneInAim : kCf20InAim));
+    // Steam Link passes the grip pose on to SteamVR, so there the laser is where the aim pose is here.
+    loc->pose = compose(inverse(in.pose), g_gripActions.count(action) ? compose(aim, inverse(kSteamVrLaser)) : aim);
     loc->locationFlags = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT |
                          XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
     return true;
@@ -587,11 +591,13 @@ int64_t nowNs() {
     return t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
-// The sharp centre of SteamVR's video is denser than the 1552 px the runtime recommends for the whole view.
-constexpr int32_t kEyeSize = 2048;
+// The lenses enlarge the centre: there the display has 1039 pixels per unit of tangent, measured with a grid. The runtime
+// recommends 1552 for the whole view, which is only 712. This gives 1057.
+constexpr int32_t kEyeSize = 2304;
+constexpr float kSharpness = 1.5f;
 struct Compositor {
     GLuint program = 0, sampler = 0, vao = 0;
-    GLint uPos, uUv, uMode, uRaw;
+    GLint uPos, uUv, uMode, uRaw, uSharp;
     bool canReadRaw = false;
     std::map<GLuint, GLuint> targets;  // framebuffer of each Huawei image
     XrSwapchain eye[2] = {};
@@ -663,10 +669,16 @@ struct Compositor {
                 "  uv = rect.xy + rect.zw * vec2(gl_VertexID & 1, gl_VertexID >> 1); }");
             // The target holds sRGB-encoded bytes. raw: the texture's own are read undecoded, so they are copied
             // as they are, and only see-through premultiplied pixels need the slow conversion. Others are encoded
-            // after sampling. mode: 0 opaque, 1 premultiplied alpha, 2 straight alpha.
+            // after sampling. mode: 0 opaque, 1 premultiplied alpha, 2 straight alpha. sharp: how much of the
+            // difference to the pixels around to add, for the detail that filtering here and in Huawei's lens
+            // correction blurs.
             GLuint fs = compileShader(GL_FRAGMENT_SHADER, "#version 300 es\n"
-                "precision highp float; uniform sampler2D tex; uniform int mode; uniform bool raw; in vec2 uv; out vec4 c;\n"
+                "precision highp float; uniform sampler2D tex; uniform int mode; uniform bool raw; uniform float sharp; in vec2 uv; out vec4 c;\n"
                 "void main() { vec4 t = texture(tex, uv); float a = mode == 0 ? 1.0 : t.a;\n"
+                "  if (sharp > 0.0) { vec2 d = 1.0 / vec2(textureSize(tex, 0));\n"
+                "    vec3 n = texture(tex, uv + vec2(d.x, 0.0)).rgb + texture(tex, uv - vec2(d.x, 0.0)).rgb\n"
+                "      + texture(tex, uv + vec2(0.0, d.y)).rgb + texture(tex, uv - vec2(0.0, d.y)).rgb;\n"
+                "    t.rgb = clamp(t.rgb + sharp * (t.rgb - 0.25 * n), 0.0, 1.0); }\n"
                 "  if (raw && (mode != 1 || a >= 1.0)) { c = vec4(t.rgb * a, a); return; }\n"
                 "  if (a <= 0.0) { c = vec4(0.0); return; }\n"
                 "  vec3 l = raw ? mix(t.rgb / 12.92, pow((t.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, t.rgb)) : t.rgb;\n"
@@ -682,6 +694,7 @@ struct Compositor {
             uUv = glGetUniformLocation(program, "rect");
             uMode = glGetUniformLocation(program, "mode");
             uRaw = glGetUniformLocation(program, "raw");
+            uSharp = glGetUniformLocation(program, "sharp");
             glGenVertexArrays(1, &vao);
             glGenSamplers(1, &sampler);
             glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -701,7 +714,7 @@ struct Compositor {
         }
     }
 
-    void draw(const XrSwapchainSubImage &sub, XrCompositionLayerFlags flags, const XrVector4f pos[4]) {
+    void draw(const XrSwapchainSubImage &sub, XrCompositionLayerFlags flags, const XrVector4f pos[4], float sharp = 0) {
         auto *sc = (Swapchain *)sub.swapchain;
         if (sc->released < 0 || sc->info.arraySize != 1) return;
         if (sc->fence[sc->released]) glWaitSync(sc->fence[sc->released], 0, GL_TIMEOUT_IGNORED);
@@ -712,7 +725,9 @@ struct Compositor {
         glUniform4f(uUv, r.offset.x / tw, r.offset.y / th, r.extent.width / tw, r.extent.height / th);
         glUniform1i(uMode, !(flags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT) ? 0
                            : flags & XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT ? 2 : 1);
-        glUniform1i(uRaw, canReadRaw && sc->info.format == GL_SRGB8_ALPHA8);
+        const bool raw = canReadRaw && sc->info.format == GL_SRGB8_ALPHA8;
+        glUniform1i(uRaw, raw);
+        glUniform1f(uSharp, raw ? sharp : 0);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
 
@@ -740,6 +755,25 @@ struct Compositor {
                     d.orientation.y, d.orientation.z, d.orientation.w);
             }
         }
+        // Some layers are hidden: Steam Link's own room behind the video, and without foveation the video's outer part
+        // behind its centre, which then covers the whole view. Drawing them took the GPU 4 ms a frame.
+        uint32_t first = 0;
+        const auto opaque = [&](uint32_t i) {
+            const auto *l = fi->layers[i];
+            return l && l->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION &&
+                           !(l->layerFlags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT)
+                       ? (const XrCompositionLayerProjection *)l : nullptr;
+        };
+        for (uint32_t i = 1; i < fi->layerCount; i++) {
+            const auto *under = opaque(i - 1), *over = opaque(i);
+            if (first == i - 1 && under && over && !memcmp(&under->views[0].pose, &over->views[0].pose, sizeof(XrPosef) + sizeof(XrFovf)) &&
+                !memcmp(&under->views[1].pose, &over->views[1].pose, sizeof(XrPosef) + sizeof(XrFovf)) &&
+                ((Swapchain *)over->views[0].subImage.swapchain)->released >= 0 &&
+                ((Swapchain *)over->views[1].subImage.swapchain)->released >= 0)
+                first = i;
+        }
+        static uint32_t was;
+        if (first != was) LOG("drawing starts at layer %u", was = first);
         for (int e = 0; e < 2; e++) {
             fillImage(rt, eye[e], [&](GLuint image) {
                 GLuint &fbo = targets[image];
@@ -765,7 +799,7 @@ struct Compositor {
                 glBindVertexArray(vao);
                 glActiveTexture(GL_TEXTURE0);
                 glBindSampler(0, sampler);
-                for (uint32_t i = 0; i < fi->layerCount; i++) {
+                for (uint32_t i = first; i < fi->layerCount; i++) {
                     if (!fi->layers[i]) continue;
                     const XrFovf &f = views[e].fov;
                     const float l = tanf(f.angleLeft), r = tanf(f.angleRight), u = tanf(f.angleUp), d = tanf(f.angleDown);
@@ -781,7 +815,11 @@ struct Compositor {
                         for (int k = 0; k < 4; k++)
                             pos[k] = clip(rotate(q, {tanf(k & 1 ? v.fov.angleRight : v.fov.angleLeft),
                                                      tanf(k >> 1 ? v.fov.angleUp : v.fov.angleDown), -1}));
-                        draw(v.subImage, pl->layerFlags, pos);
+                        // Only the middle view: all of the video would cost more GPU time than there is. The video's
+                        // layers have one size, unlike Steam Link's own over them.
+                        const auto *base = video ? opaque(first) : nullptr;
+                        const bool sharp = base && i > first && v.subImage.imageRect.extent.width == base->views[e].subImage.imageRect.extent.width;
+                        draw(v.subImage, pl->layerFlags, pos, sharp ? kSharpness : 0);
                     } else if (fi->layers[i]->type == XR_TYPE_COMPOSITION_LAYER_QUAD) {
                         auto *q = (const XrCompositionLayerQuad *)fi->layers[i];
                         if (q->eyeVisibility == (e ? XR_EYE_VISIBILITY_LEFT : XR_EYE_VISIBILITY_RIGHT)) continue;
@@ -1052,10 +1090,14 @@ static void updateBack(XrSession s) {  // with g_inputLock held
 }
 
 // The status bar's battery icons in SteamVR come from our SteamVR driver (driver/battery.cpp), because Steam Link does
-// not pass the controllers' batteries on. It hears this broadcast, left and right in percent, -1 if unknown.
+// not pass the controllers' batteries on. It hears this broadcast, left and right in percent, -1 if unknown, then the
+// kind of controller, as SteamVR by itself keeps the model it saw first: 0 6DoF, 1 CF20, 2 phone.
 static void sendBattery() {  // with g_inputLock held
     static int64_t next;
-    if (nowNs() < next) return;
+    static int kind = -1;
+    const int now = !g_3dof ? 0 : g_phone ? 2 : 1;
+    if (nowNs() < next && kind == now) return;
+    kind = now;
     next = nowNs() + 10000000000;
     const int left = g_3dof ? -1 : controllerBattery(1), right = g_3dof ? batteryLevel() : controllerBattery(0);
     static const int sock = [] {
@@ -1068,7 +1110,7 @@ static void sendBattery() {  // with g_inputLock held
     to.sin_port = htons(47801);
     to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
     char packet[32];
-    const int n = snprintf(packet, sizeof packet, "HVRB1 %d %d", left, right);
+    const int n = snprintf(packet, sizeof packet, "HVRB1 %d %d %d", left, right, kind);
     const bool sent = sendto(sock, packet, n, MSG_DONTWAIT, (const sockaddr *)&to, sizeof to) == n;
     static int shown[2] = {-2, -2};
     if (left != shown[0] || right != shown[1]) LOG("battery for SteamVR: left %d right %d sent %d", left, right, sent);
@@ -1422,8 +1464,10 @@ static void addVelocity(XrSpace a, XrSpace b, XrTime t, XrSpaceLocation *loc) {
         // For hands that standard is bent on purpose: SteamVR carries whatever speed it gets on over the whole
         // streaming delay. All of it looks like a spring on the controller, none of it makes the controller
         // trail the hand, so a hand reports half its speed up to 2 m/s and all of it from 3 m/s, where a swing
-        // needs it (hit force). The fit also trails the hand by half its window, so while it brakes, its speed
-        // as of now is judged from the newest step.
+        // needs it (hit force). A hand held still reports none: the fit then only measures tracking noise, which
+        // the delay would blow up into shaking. So the speed comes in gradually, from 0.05 to 0.3 m/s and from 0.3
+        // to 1.5 rad/s. The fit also trails the hand by half its window, so while it brakes, its speed as of now is
+        // judged from the newest step.
         if (isHand(a)) {
             for (auto p = h.rbegin(); p != h.rend(); ++p) {
                 const float dt = (t - p->first) / 1e9f;
@@ -1435,9 +1479,12 @@ static void addVelocity(XrSpace a, XrSpace b, XrTime t, XrSpaceLocation *loc) {
                 break;
             }
             XrVector3f &s = v->linearVelocity, &w = v->angularVelocity;
-            const float speed = sqrtf(s.x * s.x + s.y * s.y + s.z * s.z), g = 0.5f + 0.5f * fminf(fmaxf(speed - 2, 0), 1);
+            const auto ramp = [](float x) { return fminf(fmaxf(x, 0), 1); };
+            const float speed = sqrtf(s.x * s.x + s.y * s.y + s.z * s.z), turning = sqrtf(w.x * w.x + w.y * w.y + w.z * w.z);
+            const float swing = 0.5f * ramp(speed - 2);
+            const float g = 0.5f * ramp((speed - 0.05f) / 0.25f) + swing, a = 0.5f * ramp((turning - 0.3f) / 1.2f) + swing;
             s = {s.x * g, s.y * g, s.z * g};
-            w = {w.x * g, w.y * g, w.z * g};
+            w = {w.x * a, w.y * a, w.z * a};
         }
         v->velocityFlags = XR_SPACE_VELOCITY_LINEAR_VALID_BIT | XR_SPACE_VELOCITY_ANGULAR_VALID_BIT;
     }
@@ -1741,9 +1788,14 @@ static void appShaderSource(GLuint shader, GLsizei n, const GLchar *const *src, 
     glShaderSource(shader, 1, &c, nullptr);
 }
 
-// Huawei's HEVC decoder fails to configure at all when asked for low-latency mode.
+// Huawei's HEVC decoder fails to configure at all when asked for low-latency mode by Android's name for it.
 static void appFormatSetInt32(AMediaFormat *f, const char *name, int32_t v) {
-    if (strcmp(name, "low-latency")) AMediaFormat_setInt32(f, name, v);
+    if (strcmp(name, "low-latency")) return AMediaFormat_setInt32(f, name, v);
+    AMediaFormat_setInt32(f, "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req", 1);
+    AMediaFormat_setInt32(f, "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-rdy", -1);
+    // Clocks the decoder for this many frames a second. Twice the display's 70, to finish each frame early.
+    AMediaFormat_setInt32(f, "operating-rate", 140);
+    LOG("asked for Huawei's low-latency decoding");
 }
 
 // That decoder gets at most 14 output buffers at streaming sizes and stalls with fewer than 10 of its own;
@@ -1901,18 +1953,38 @@ static bool appWifiUnlock(void *) { return true; }
 
 // Steam Link aims to keep only 20 ms of sound in hand, and resumes with 50 ms after running out. Wi-Fi delay
 // spikes empty that and the sound breaks up. Keeping more costs that much sound delay.
+static void keepMoreSound(char *settings) {
+    // In ms: resume after running out, then the most, least and aimed-for amount kept.
+    const int32_t ours[] = {100, 80, 50, 60};
+    int32_t was[4];
+    memcpy(was, settings, sizeof was);
+    memcpy(settings, ours, sizeof ours);
+    LOG("sound kept in ms: %d %d %d %d -> %d %d %d %d", was[0], was[1], was[2], was[3], ours[0], ours[1], ours[2], ours[3]);
+}
 static void appInitJitterBuffer(void *audio, int rate) {
     static auto real = (void (*)(void *, int))dlsym(dlopen("libvrlink_scene.so", RTLD_NOLOAD),
                                                     "_ZN8SVLAudio16InitJitterBufferEi");
-    // Offset in SVLAudio and ms: resume after running out, then the most, least and aimed-for amount kept.
-    const std::pair<int, int32_t> settings[] = {{0xc61, 100}, {0xc65, 80}, {0xc69, 50}, {0xc6d, 60}};
-    for (auto [at, ms] : settings) {
-        int32_t was;
-        memcpy(&was, (char *)audio + at, sizeof was);
-        memcpy((char *)audio + at, &ms, sizeof ms);
-        LOG("sound buffer setting 0x%x: %d -> %d ms", at, was, ms);
-    }
+    keepMoreSound((char *)audio + 0xc61);
     real(audio, rate);
+}
+// The PC sends these settings too, about a second after the sound starts, and Steam Link then uses the PC's.
+static bool appRemoteValue(void *self, int id, void *to, unsigned size) {
+    static auto real = (bool (*)(void *, int, void *, unsigned))dlsym(
+        dlopen("libvrlink_scene.so", RTLD_NOLOAD), "_ZN20ValueTransportSystem15BGetRemoteValueE16ValueTransportIDPvj");
+    const bool got = real(self, id, to, size);
+    if (got && id == 0x26 && size == 0x2f) keepMoreSound((char *)to + 3);
+    return got;
+}
+
+// As on Quest, SteamVR shows and sets the headset's volume. Steam Link uses Android's system sounds stream for that.
+// Quest has one volume, but here that stream is muted at 0 while the sound plays on the media one, so SteamVR showed 0.
+static void appAudioManager(void *self) {
+    static auto real = (void (*)(void *))dlsym(dlopen("libvrlink_scene.so", RTLD_NOLOAD),
+                                               "_ZN26AndroidAudioManagerServiceC1Ev");
+    real(self);
+    int &stream = *(int *)self;  // the stream number its volume calls pass to Android
+    LOG("volume follows stream %d, was %d", 3, stream);
+    stream = 3;  // AudioManager.STREAM_MUSIC
 }
 
 // SteamVR's video link is IPv4 only. When the connection page finds the PC by an IPv6 address first, as happens
@@ -1965,6 +2037,8 @@ static int hookAppImports(dl_phdr_info *info, size_t, void *) {
                    : !strncmp(name, "_ZN8WifiLock4LockE", 18) ? (void *)appWifiLock
                    : !strcmp(name, "_ZN8WifiLock6UnlockEv") ? (void *)appWifiUnlock
                    : !strcmp(name, "_ZN8SVLAudio16InitJitterBufferEi") ? (void *)appInitJitterBuffer
+                   : !strcmp(name, "_ZN20ValueTransportSystem15BGetRemoteValueE16ValueTransportIDPvj") ? (void *)appRemoteValue
+                   : !strcmp(name, "_ZN26AndroidAudioManagerServiceC1Ev") ? (void *)appAudioManager
                    : !strcmp(name, "eglGetConfigAttrib") ? (void *)appGetConfigAttrib
                    : !strcmp(name, "glShaderSource") ? (void *)appShaderSource
                    : !strcmp(name, "AMediaFormat_setInt32") ? (void *)appFormatSetInt32

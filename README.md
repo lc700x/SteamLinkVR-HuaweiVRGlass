@@ -19,7 +19,7 @@ The original app is repackaged with a replacement `libopenxr_loader.so`, which t
 - `build.sh`: repackages and signs the app.
 - `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`: add the controller models to SteamVR on the PC.
 - `restart-steamvr.cmd`: restarts SteamVR.
-- `driver/battery.cpp`: a small SteamVR driver that puts the controllers' battery in SteamVR's status bar. `driver\build.cmd` builds it with Visual Studio's C++ tools and the OpenVR headers into the model folder.
+- `driver/battery.cpp`: a small SteamVR driver that puts the controllers' battery in SteamVR's status bar and switches the controller model to the one in use. `driver\build.cmd` builds it with Visual Studio's C++ tools and the OpenVR headers into the model folder.
 
 ## Not included
 
@@ -53,7 +53,11 @@ The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. D
 
 Needed to see the controllers' models, 6DoF, CF20 and phone, and their battery in SteamVR's status bar. Tracking and buttons work without it.
 
-The phone broadcasts the battery levels on your network (UDP port 47801), because Steam Link does not pass them on. In phone control the level is the phone's.
+Take the setup archive from the same release as the app, and run it again after updating: the laser of the CF20 and the phone lines up only when both match.
+
+The phone broadcasts the battery levels and which controller is in use on your network (UDP port 47801), because Steam Link does not pass them on. In phone control the level is the phone's. They appear beside the clock as two battery symbols, left hand and right hand. Steam's bar hides them while the headset reports its own battery (and cannot show that one on a PC without a battery), so the driver switches the headset's report off.
+
+The volume in SteamVR is the headset's media volume, as on Quest, not the PC's.
 
 1. Download the SteamVR setup archive from the [latest release](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest) and unpack it on the PC.
 2. Double-click `setup-steamvr-models.cmd`. It closes SteamVR, copies the models to `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass`, registers them and starts SteamVR again. Close any VR game, and Steam Link on the glasses, first.
@@ -84,7 +88,7 @@ For the phone, turn on Huawei's phone control mode (手机操控模式):
 
 Both models show a battery gauge in SteamVR: the CF20's battery, or the phone's in phone control.
 
-SteamVR keeps the controller model it saw first. After switching between the CF20 and the phone, close Steam Link on the glasses, run `restart-steamvr.cmd` on the PC, then open Steam Link again.
+With [the models added to SteamVR](#add-the-controller-models-to-steamvr), the model follows the controller in use without restarting SteamVR. After attaching or removing the 6DoF kit, close Steam Link and open it again.
 
 ## Connect a new Steam computer
 
