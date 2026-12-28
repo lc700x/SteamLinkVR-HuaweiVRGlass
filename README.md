@@ -19,6 +19,7 @@ The original app is repackaged with a replacement `libopenxr_loader.so`, which t
 - `build.sh`: repackages and signs the app.
 - `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`: add the controller models to SteamVR on the PC.
 - `restart-steamvr.cmd`: restarts SteamVR.
+- `driver/battery.cpp`: a small SteamVR driver that puts the controllers' battery in SteamVR's status bar. `driver\build.cmd` builds it with Visual Studio's C++ tools and the OpenVR headers into the model folder.
 
 ## Not included
 
@@ -50,10 +51,12 @@ The result is `steamlinkvr-hvr.apk`, signed with your local Android debug key. D
 
 ## Add the controller models to SteamVR
 
-Needed to see the controllers' models, 6DoF, CF20 and phone. Tracking and buttons work without it.
+Needed to see the controllers' models, 6DoF, CF20 and phone, and their battery in SteamVR's status bar. Tracking and buttons work without it.
+
+The phone broadcasts the battery levels on your network (UDP port 47801), because Steam Link does not pass them on. In phone control the level is the phone's.
 
 1. Download the SteamVR setup archive from the [latest release](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest) and unpack it on the PC.
-2. Double-click `setup-steamvr-models.cmd`. It closes SteamVR, copies the models to `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass`, registers them and starts SteamVR again. Close any VR game first.
+2. Double-click `setup-steamvr-models.cmd`. It closes SteamVR, copies the models to `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass`, registers them and starts SteamVR again. Close any VR game, and Steam Link on the glasses, first.
 
 To remove the models, run `setup-steamvr-models.cmd -Remove`.
 
@@ -165,7 +168,7 @@ Steam, Steam Link, SteamVR and Valve are trademarks of Valve Corporation. Huawei
 
 ### Licence for this code
 
-The original code and README text in this repository are under the [MIT licence](LICENSE), copyright (c) 2026 lc700x. It covers only `shim.cpp`, `AutoConnect.java`, `TouchTap.java`, `build.sh`, `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`, `restart-steamvr.cmd`, `.gitignore` and the text of `README.md` and `README.zh-CN.md`.
+The original code and README text in this repository are under the [MIT licence](LICENSE), copyright (c) 2026 lc700x. It covers only `shim.cpp`, `AutoConnect.java`, `TouchTap.java`, `build.sh`, `setup-steamvr-models.cmd`, `setup-steamvr-models.ps1`, `restart-steamvr.cmd`, `driver/`, `.gitignore` and the text of `README.md` and `README.zh-CN.md`.
 
 It does not cover the screenshots in `docs/images`, or any software of Valve, Huawei or other third parties. A built or released APK contains such software, so the MIT licence does not give you permission to share that APK.
 

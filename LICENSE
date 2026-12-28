@@ -24,7 +24,7 @@ SOFTWARE.
 
 Scope: "the Software" above means only shim.cpp, AutoConnect.java,
 TouchTap.java, build.sh, setup-steamvr-models.cmd, setup-steamvr-models.ps1,
-restart-steamvr.cmd, .gitignore and the text of README.md and
+restart-steamvr.cmd, the files in driver/, .gitignore and the text of README.md and
 README.zh-CN.md. It does not include the screenshots in
 docs/images, or any software of Valve, Huawei or other third parties,
 including the parts of a built or released APK that belong to them.

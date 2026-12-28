@@ -14,7 +14,7 @@ echo Closing SteamVR...
 rem Asks SteamVR's window to close and gives it 30 seconds. It is never killed: that can turn its add-ons off.
 powershell -NoProfile -Command "Get-Process vrmonitor -ErrorAction SilentlyContinue | ForEach-Object { $null = $_.CloseMainWindow() }; for ($i = 0; $i -lt 30 -and (Get-Process vrserver, vrmonitor -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }; exit [int][bool](Get-Process vrserver, vrmonitor -ErrorAction SilentlyContinue)"
 if errorlevel 1 (
-    echo SteamVR did not close. Close it yourself, then run this again.
+    echo SteamVR did not close, or started again. Close Steam Link on the glasses, then run this again.
     pause
     exit /b 1
 )

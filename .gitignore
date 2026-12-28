@@ -7,6 +7,9 @@
 !AutoConnect.java
 !TouchTap.java
 !restart-steamvr.cmd
+!driver/
+!driver/battery.cpp
+!driver/build.cmd
 !build.sh
 !docs/
 !docs/images/

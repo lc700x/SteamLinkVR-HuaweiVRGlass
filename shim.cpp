@@ -978,6 +978,15 @@ static void updatePad(XrSession s) {  // with g_inputLock held
     }
 }
 
+// Huawei's reading of a controller's battery in percent, -1 if unknown. The CF20 is number 0; the 6DoF kit has 0 and 1.
+static int controllerBattery(int number) {
+    static void *lib = dlopen("libvrsdk.so", RTLD_NOW | RTLD_NOLOAD);
+    static auto manager = (void *(*)())dlsym(lib, "_ZN15ScheduleManager11getInstanceEv");
+    static auto read = (int (*)(void *, int))dlsym(lib, "_ZN15ScheduleManager25GetControllerBatteryLevelEi");
+    const int level = lib && manager && read ? read(manager(), number) : -1;
+    return level >= 0 && level <= 100 ? level : -1;
+}
+
 // The controller's battery in percent, the phone's own in phone control, -1 if unknown. Steam Link does not send it, so
 // the model in SteamVR shows it by touches that neither can sense: B for known, thumb rest for above a third and A for
 // above two thirds.
@@ -997,12 +1006,8 @@ static int batteryLevel() {
         LOG("phone battery %d", level);
         return level;
     }
-    static void *lib = dlopen("libvrsdk.so", RTLD_NOW | RTLD_NOLOAD);
-    static auto manager = (void *(*)())dlsym(lib, "_ZN15ScheduleManager11getInstanceEv");
-    static auto read = (int (*)(void *, int))dlsym(lib, "_ZN15ScheduleManager25GetControllerBatteryLevelEi");
-    if (!lib || !manager || !read) return level;
-    LOG("controller battery %d %d", read(manager(), 0), read(manager(), 1));
-    level = read(manager(), 0);
+    level = controllerBattery(0);
+    LOG("controller battery %d", level);
     return level;
 }
 
@@ -1046,6 +1051,30 @@ static void updateBack(XrSession s) {  // with g_inputLock held
     }
 }
 
+// The status bar's battery icons in SteamVR come from our SteamVR driver (driver/battery.cpp), because Steam Link does
+// not pass the controllers' batteries on. It hears this broadcast, left and right in percent, -1 if unknown.
+static void sendBattery() {  // with g_inputLock held
+    static int64_t next;
+    if (nowNs() < next) return;
+    next = nowNs() + 10000000000;
+    const int left = g_3dof ? -1 : controllerBattery(0), right = g_3dof ? batteryLevel() : controllerBattery(1);
+    static const int sock = [] {
+        const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), on = 1;
+        setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof on);
+        return fd;
+    }();
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(47801);
+    to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+    char packet[32];
+    const int n = snprintf(packet, sizeof packet, "HVRB1 %d %d", left, right);
+    const bool sent = sendto(sock, packet, n, MSG_DONTWAIT, (const sockaddr *)&to, sizeof to) == n;
+    static int shown[2] = {-2, -2};
+    if (left != shown[0] || right != shown[1]) LOG("battery for SteamVR: left %d right %d sent %d", left, right, sent);
+    shown[0] = left, shown[1] = right;
+}
+
 EXPORT XrResult XRAPI_CALL xrSyncActions(XrSession s, const XrActionsSyncInfo *i) {
     std::lock_guard<std::mutex> l(g_inputLock);
     deliverReports();
@@ -1058,6 +1087,7 @@ EXPORT XrResult XRAPI_CALL xrSyncActions(XrSession s, const XrActionsSyncInfo *i
         updatePad(s);
         updateBack(s);
     }
+    sendBattery();
     return r;
 }
 

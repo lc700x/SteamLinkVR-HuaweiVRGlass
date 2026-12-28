@@ -19,6 +19,7 @@
 - `build.sh`：重新打包并签名应用。
 - `setup-steamvr-models.cmd`、`setup-steamvr-models.ps1`：在电脑上把手柄模型添加到 SteamVR。
 - `restart-steamvr.cmd`：重新启动 SteamVR。
+- `driver/battery.cpp`：一个小型 SteamVR 驱动，在 SteamVR 状态栏显示手柄电量。`driver\build.cmd` 用 Visual Studio 的 C++ 工具和 OpenVR 头文件把它编译到模型目录中。
 
 ## 不包含的内容
 
@@ -50,10 +51,12 @@ sh build.sh <APKEditor.jar> <工作目录> <ALVR apk>
 
 ## 在 SteamVR 中添加手柄模型
 
-要显示 6DoF 手柄、CF20 和手机的模型，需要这一步；不安装也能定位和使用按键。
+要显示 6DoF 手柄、CF20 和手机的模型，以及在 SteamVR 状态栏显示它们的电量，需要这一步；不安装也能定位和使用按键。
+
+Steam Link 不传递手柄电量，因此由手机在局域网内广播（UDP 端口 47801）。手机操控时显示手机电量。
 
 1. 从[最新版本](https://github.com/lc700x/SteamLinkVR-HuaweiVRGlass/releases/latest)下载 SteamVR 安装包，在电脑上解压。
-2. 双击 `setup-steamvr-models.cmd`。它会关闭 SteamVR，把模型复制到 `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass` 并注册，然后重新启动 SteamVR。请先退出 VR 游戏。
+2. 双击 `setup-steamvr-models.cmd`。它会关闭 SteamVR，把模型复制到 `%LOCALAPPDATA%\SteamLinkVR-HuaweiVRGlass` 并注册，然后重新启动 SteamVR。请先退出 VR 游戏，并在眼镜里关闭 Steam Link。
 
 如需移除模型，运行 `setup-steamvr-models.cmd -Remove`。
 
@@ -165,7 +168,7 @@ Steam、Steam Link、SteamVR 和 Valve 是 Valve Corporation 的商标。华为�
 
 ### 本项目代码的许可
 
-本仓库中的原创代码和说明文字采用 [MIT 许可证](LICENSE)，copyright (c) 2026 lc700x。仅涵盖 `shim.cpp`、`AutoConnect.java`、`TouchTap.java`、`build.sh`、`setup-steamvr-models.cmd`、`setup-steamvr-models.ps1`、`restart-steamvr.cmd`、`.gitignore` 以及 `README.md` 和 `README.zh-CN.md` 的文字。
+本仓库中的原创代码和说明文字采用 [MIT 许可证](LICENSE)，copyright (c) 2026 lc700x。仅涵盖 `shim.cpp`、`AutoConnect.java`、`TouchTap.java`、`build.sh`、`setup-steamvr-models.cmd`、`setup-steamvr-models.ps1`、`restart-steamvr.cmd`、`driver/`、`.gitignore` 以及 `README.md` 和 `README.zh-CN.md` 的文字。
 
 不涵盖 `docs/images` 中的截图，也不涵盖 Valve、华为或其他第三方的任何软件。编译或发布的 APK 含有这些软件，因此 MIT 许可证并不授权你分享该 APK。
 
